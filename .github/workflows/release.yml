@@ -9,9 +9,12 @@ jobs:
   build:
     name: Release extension
     runs-on: ubuntu-latest
+    permissions:
+      # needed by action-gh-release to create the release
+      contents: write
     steps:
       - name: Checkout code
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
         with:
           submodules: 'recursive'
       - name: Use Node.js
@@ -39,7 +42,7 @@ jobs:
           echo "is_prerelease=$is_prerelease" >> "$GITHUB_ENV"
       - name: Create Release
         id: create_release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
