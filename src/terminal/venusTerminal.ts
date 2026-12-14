@@ -1,6 +1,11 @@
 import * as vscode from 'vscode';
 import { cursorTo } from 'readline';
 
+/** Converts every LF, CR and LFCR sequence to CRLF. */
+export function normalizeNewlines(text: string): string {
+	return text.replace(/\r\n|\n\r|\r/g, "\n").replace(/\n/g, "\r\n");
+}
+
 export class venusTerminal {
 	private static writeEmitter = new vscode.EventEmitter<string>();
 	public static inputEmitter = new vscode.EventEmitter<string>();
@@ -38,7 +43,7 @@ export class venusTerminal {
 		handleInput: async (data: string) => {
 			if (venusTerminal.isOpen && (venusTerminal.inputActivated || venusTerminal.isSystemMessage)) {
 				// First we process all newlines and split the data
-				var processedData = data.replace("\r\n", "\n").replace("\n\r", "\n").replace("\r", "\n").replace("\n", "\r\n"); // normalize newlines to \r\n
+				var processedData = normalizeNewlines(data); // normalize newlines to \r\n
 				let stringLines = processedData.split("(/(?<=\r\n)/)") // splits string and keeps the delimiter. Taken from https://pineco.de/snippets/split-strings-and-keep-the-delimiter/
 				stringLines = stringLines.filter(function (el) {
 					return el != null; // filter all emtpy arrays created by splitting the string
