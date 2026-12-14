@@ -18,6 +18,12 @@ jobs:
         uses: actions/setup-node@v4
       - name: Install dependencies
         run: npm install
+      - name: Set up Java 8
+        # venus builds with Gradle 4.9, which only runs on Java 8-10
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
       - name: Build venus
         run: npx grunt buildvenus
       - name: Build extension
