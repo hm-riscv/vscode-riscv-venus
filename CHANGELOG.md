@@ -1,3 +1,7 @@
+## 1.9.2
+* Normalize all newlines in terminal output (#131)
+* Fix build/release pipeline (Java 8 for Gradle, drop unavailable kotlinx-nodejs)
+
 ## 1.9.1
 * Add binary format to memory view
 * Add option for selecting number of columns in memory
