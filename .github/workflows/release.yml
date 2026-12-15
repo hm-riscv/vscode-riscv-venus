@@ -78,4 +78,4 @@ jobs:
       - name: Install ovsx
         run: npm install --global ovsx
       - name: Publish to Open VSX Registry
-        run: npx ovsx publish --trusted-publishing
+        run: npx ovsx publish --packagePath riscv-venus.vsix --trusted-publishing
