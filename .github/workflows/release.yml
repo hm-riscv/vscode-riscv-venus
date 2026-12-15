@@ -57,7 +57,8 @@ jobs:
           files: ./**.vsix
       - name: Vscode release plugin
         if: ${{ !contains(github.ref_name, '-') }}
-        run: npm run publish -- --oidc
+        # publish the same .vsix that was attached to the GitHub release
+        run: npm run publish -- --oidc --packagePath riscv-venus-*.vsix
 
   open-vsx:
     name: Publish to Open VSX
