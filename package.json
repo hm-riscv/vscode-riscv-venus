@@ -64,7 +64,7 @@
 		"@typescript-eslint/parser": "^4.30.0",
 		"@vscode/debugadapter-testsupport": "1.63.0",
 		"@vscode/test-electron": "^1.6.2",
-		"@vscode/vsce": "^2.22.0",
+		"@vscode/vsce": "^4.1.1",
 		"eslint": "^7.32.0",
 		"eslint-config-standard": "^16.0.3",
 		"eslint-plugin-import": "^2.24.2",

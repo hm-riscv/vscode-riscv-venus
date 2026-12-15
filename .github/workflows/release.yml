@@ -12,6 +12,8 @@ jobs:
     permissions:
       # needed by action-gh-release to create the release
       contents: write
+      # needed by vsce publish --oidc (trusted publishing)
+      id-token: write
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -55,12 +57,24 @@ jobs:
           files: ./**.vsix
       - name: Vscode release plugin
         if: ${{ !contains(github.ref_name, '-') }}
+        # publish the same .vsix that was attached to the GitHub release
+        run: npm run publish -- --oidc --packagePath riscv-venus-*.vsix
+
+  open-vsx:
+    name: Publish to Open VSX
+    needs: build
+    # runs even if the Marketplace step failed, as long as the release with the .vsix exists
+    if: ${{ !cancelled() && !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Download .vsix from release
         env:
-          PUBLISHER_TOKEN: ${{ secrets.PUBLISHER_TOKEN }}
-        run: |
-          npm run publish -- -p "$PUBLISHER_TOKEN"
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p '*.vsix' -O riscv-venus.vsix
       - name: Publish to Open VSX Registry
-        if: ${{ !contains(github.ref_name, '-') }}
-        uses: HaaLeo/publish-vscode-extension@v1
+        uses: HaaLeo/publish-vscode-extension@v2
         with:
           pat: ${{ secrets.OPEN_VSX_TOKEN }}
+          extensionFile: riscv-venus.vsix
