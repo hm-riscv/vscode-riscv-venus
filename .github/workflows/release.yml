@@ -69,12 +69,12 @@ jobs:
     permissions:
       contents: read
     steps:
+      - uses: actions/setup-node@v5
       - name: Download .vsix from release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p '*.vsix' -O riscv-venus.vsix
+      - name: Install osvx
+        run: npm install --global ovsx
       - name: Publish to Open VSX Registry
-        uses: HaaLeo/publish-vscode-extension@v2
-        with:
-          pat: ${{ secrets.OPEN_VSX_TOKEN }}
-          extensionFile: riscv-venus.vsix
+        run: npx osvx publish --trusted-publishing
