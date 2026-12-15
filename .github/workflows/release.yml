@@ -74,7 +74,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p '*.vsix' -O riscv-venus.vsix
-      - name: Install osvx
+      - name: Install ovsx
         run: npm install --global ovsx
       - name: Publish to Open VSX Registry
-        run: npx osvx publish --trusted-publishing
+        run: npx ovsx publish --trusted-publishing
