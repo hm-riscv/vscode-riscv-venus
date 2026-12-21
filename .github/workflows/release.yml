@@ -58,15 +58,19 @@ jobs:
           prerelease: ${{ env.is_prerelease }}
           files: ./**.vsix
       - name: Vscode release plugin
-        if: ${{ !contains(github.ref_name, '-') }}
         # publish the same .vsix that was attached to the GitHub release
-        run: npm run publish -- --oidc --packagePath riscv-venus-*.vsix
+        run: |
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            npm run publish -- --oidc --pre-release --packagePath riscv-venus-*.vsix
+          else
+            npm run publish -- --oidc --packagePath riscv-venus-*.vsix
+          fi
 
   open-vsx:
     name: Publish to Open VSX
     needs: build
     # runs even if the Marketplace step failed, as long as the release with the .vsix exists
-    if: ${{ !cancelled() && !contains(github.ref_name, '-') }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -81,4 +85,9 @@ jobs:
       - name: Install ovsx
         run: npm install --global ovsx
       - name: Publish to Open VSX Registry
-        run: npx ovsx publish --packagePath riscv-venus.vsix --trusted-publishing
+        run: |
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            npx ovsx publish --packagePath riscv-venus.vsix --trusted-publishing --pre-release
+          else
+            npx ovsx publish --packagePath riscv-venus.vsix --trusted-publishing
+          fi
