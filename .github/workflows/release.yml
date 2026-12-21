@@ -29,10 +29,22 @@ jobs:
         # The tag is the source of truth for the release version, so package.json
         # in the repo does not need to be bumped before tagging. Runner only, not committed.
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          if [[ $version == *-* ]]; then is_prerelease=true; else is_prerelease=false; fi
-          npm version "$version" --no-git-tag-version --allow-same-version
-          echo "version=$version" >> "$GITHUB_ENV"
+          tag_version="${GITHUB_REF_NAME#v}"
+          if [[ $tag_version == *-* ]]; then
+            is_prerelease=true
+            package_version="${tag_version%%-*}"
+            IFS=. read -r major minor patch <<< "$package_version"
+            if (( minor % 2 != 0)); then
+              minor=$((minor + 1))
+              package_version="${major}.${minor}.${patch}"
+            fi
+          else
+            is_prerelease=false
+            package_version="$tag_version"
+          fi
+          npm version "$package_version" --no-git-tag-version --allow-same-version
+          echo "version=$tag_version" >> "$GITHUB_ENV"
+          echo "package_version=$package_version" >> "$GITHUB_ENV"
           echo "is_prerelease=$is_prerelease" >> "$GITHUB_ENV"
       - name: Set up Java 8
         # venus builds with Gradle 4.9, which only runs on Java 8-10
@@ -86,7 +98,19 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         # only this version's .vsix: an older one may still be attached to the release
-        run: gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p "riscv-venus-${GITHUB_REF_NAME#v}.vsix" -O riscv-venus.vsix
+        run: |
+          tag_version="${GITHUB_REF_NAME#v}"
+          if [[ $tag_version == *-* ]]; then
+            package_version="${tag_version%%-*}"
+            IFS=. read -r major minor patch <<< "$package_version"
+            if (( minor % 2 != 0)); then
+              minor=$((minor + 1))
+              package_version="${major}.${minor}.${patch}"
+            fi
+          else
+            package_version="$tag_version"
+          fi
+          gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p "riscv-venus-${package_version}.vsix" -O riscv-venus.vsix
       - name: Install ovsx
         run: npm install --global ovsx
       - name: Publish to Open VSX Registry
