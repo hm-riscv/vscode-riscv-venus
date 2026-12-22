@@ -1,63 +1,41 @@
-/**
- * The view is a composite of a register-, memory-, cache-view.
- * Only memory-view is implemented, yet.
- * Hence there is no need for the other views.
- * They might be useful for future development, though.
- */
-(function removeLegacyHTMLElements() {
-	document.getElementById('register-tab-view').remove();
-	document.getElementById('cache-tab-view').remove();
-	document.getElementById('navigation-bar').remove();
-})();
-
 const vscode = acquireVsCodeApi();
 
-/**
- * Driver mainly communicates from the web view to the debug extension
- */
-window.driver = {
-	moveMemoryJump: () => {
-		const jumpSelect = document.getElementById('address-jump');
-		const memorySegment = jumpSelect.value;
-		jumpSelect.selectedIndex = 0;
-		vscode.postMessage({
-			command: 'moveMemoryJump',
-			segment: memorySegment
-		});
-	},
-	moveMemoryLocation: (memAddress) => {
-		vscode.postMessage({
-			command: 'moveMemoryLocation',
-			memAddress
-		});
-	},
-	moveMemoryUp: () => vscode.postMessage({command: 'moveMemoryUp'}),
-	moveMemoryDown: () => vscode.postMessage({command: 'moveMemoryDown'}),
-	updateRegMemDisplay: (displayType) => vscode.postMessage({command: 'updateDisplayType', displayType}),
-	updateBytesPerRowDisplay: (bytesPerRow) => vscode.postMessage({command: 'updateBytesPerRow', bytesPerRow}),
-};
+const byId = id => document.getElementById(id);
+const post = message => vscode.postMessage(message);
 
+byId('layout').addEventListener('click', () => post({ command: 'setLayout', layout: 'new' }));
+byId('mem-move').addEventListener('change', e => {
+	if (e.target.value !== '') {
+		post({ command: 'moveMemoryLocation', memAddress: e.target.value });
+		e.target.value = '';
+	}
+});
+byId('mem-up').addEventListener('click', () => post({ command: 'moveMemoryUp' }));
+byId('mem-down').addEventListener('click', () => post({ command: 'moveMemoryDown' }));
+byId('address-jump').addEventListener('change', e => {
+	const segment = e.target.value;
+	e.target.selectedIndex = 0;
+	post({ command: 'moveMemoryJump', segment });
+});
+byId('display-settings').addEventListener('change', e => post({ command: 'updateDisplayType', displayType: e.target.value }));
+byId('display-rows').addEventListener('change', e => post({ command: 'updateBytesPerRow', bytesPerRow: e.target.value }));
 
 /**
  * Handle communciation from debug extension to web view
  */
 window.addEventListener('message', event => {
-
 	const message = event.data; // The JSON data our extension sent
-
-	switch (message.command) {
-		case 'loadState':
-			let state = message.uiState;
-			console.log('Loading inital state');
-			break;
-		case 'updateMemory':
-			const { lines } = message;
-			for (const {rowIdx, rowAddr, bytes} of lines) {
-				renderMemoryRow(rowIdx, rowAddr, bytes);
-			}
-			break;
+	if (message.command === 'updateMemory') {
+		// the extension keeps the settings; a reloaded view shows them again
+		byId('display-settings').value = message.displayType;
+		byId('display-rows').value = String(message.bytesPerRow);
+		for (const { rowIdx, rowAddr, bytes } of message.lines) {
+			renderMemoryRow(rowIdx, rowAddr, bytes);
+		}
 	}
 });
+
+post({ command: 'ready' });
 
 /**
  * Source: RendererOriginal.kt
@@ -100,7 +78,7 @@ function renderMemoryRow(rowIdx, rowAddr, bytes) {
 		}
 	} else {
 		tdAddress.textContent = "----------";
-		for (i = 0; i < 4; i++) {
+		for (let i = 0; i < 4; i++) {
 			const tdByte = row.childNodes[i + 1];
 			tdByte.textContent = "--";
 		}

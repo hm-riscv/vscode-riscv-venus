@@ -36,7 +36,7 @@ suite('Unit: webview', () => {
   });
 
   test('views use theme variables', () => {
-    for (const f of ['ledmatrix/venusLedMatrixUI.css', 'robot/venusRobotUI.css', 'sevensegboard/venusSevenSegBoardUI.css']) {
+    for (const f of ['ledmatrix/venusLedMatrixUI.css', 'robot/venusRobotUI.css', 'sevensegboard/venusSevenSegBoardUI.css', 'memoryui/memoryNew.css', 'memoryui/memoryClassic.css']) {
       const css = fs.readFileSync(path.join(root, 'src', f), 'utf8');
       assert.match(css, /background[^;]*var\(--vscode-/, f);
       assert.match(css, /[^-]color:\s*var\(--vscode-/, f);
@@ -58,12 +58,15 @@ suite('Unit: webview', () => {
   });
 
   test('views use no inline event handlers (blocked by CSP)', () => {
-    for (const dir of ['ledmatrix', 'robot', 'sevensegboard']) {
+    const scanned: string[] = [];
+    for (const dir of ['ledmatrix', 'robot', 'sevensegboard', 'memoryui']) {
       for (const f of fs.readdirSync(path.join(root, 'src', dir)).filter(n => /\.(js|html|svg)$/.test(n))) {
         const text = fs.readFileSync(path.join(root, 'src', dir, f), 'utf8');
         assert.doesNotMatch(text, /\son[a-z]+\s*=\s*["']|setAttribute\(\s*["']on/i, `${dir}/${f}`);
+        scanned.push(`${dir}/${f}`);
       }
     }
+    for (const f of ['memoryNew.html', 'memoryNew.js', 'memoryClassic.html', 'memoryClassic.js']) { assert.ok(scanned.includes(`memoryui/${f}`), scanned.join()); }
   });
 
   test('LED matrix reopens with its state', async function () {
@@ -85,14 +88,29 @@ suite('Unit: webview', () => {
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   });
 
+  test('memory value and ASCII columns: unsigned number and hexdump -C characters', () => {
+    const js = fs.readFileSync(path.join(root, 'src/memoryui/memoryNew.js'), 'utf8');
+    const pick = (name: string) => js.match(new RegExp(`const ${name} = .*`))![0];
+    const { value, ascii } = new Function(`${pick('printable')}\n${pick('value')}\n${pick('ascii')}; return { value, ascii };`)();
+    assert.strictEqual(value([0x48, 0x69, 0x21, 0x0a]), '169961800');
+    assert.strictEqual(ascii([0x48, 0x69, 0x21, 0x0a]), 'Hi!.');
+    assert.strictEqual(value([0x41, 0, 0, 0]), '65', '.word 65 is a number');
+    assert.strictEqual(ascii([0x41, 0, 0, 0]), 'A...');
+    assert.strictEqual(value([0xff, 0xff, 0xff, 0xff]), '4294967295', 'no signed suffix');
+    assert.strictEqual(ascii([0xff, 0xff, 0xff, 0xff]), '....');
+    assert.strictEqual(value([0xfe, 0xff]), '65534');
+    assert.strictEqual(ascii([0x41]), 'A');
+    assert.strictEqual(value([0x80]), '128');
+  });
+
   test('extra template values are substituted', () => {
     const html = renderWebviewHtml('<html><head></head><body>${svgSource}<script src="${scriptSrc}"></script></body></html>', values, { svgSource: '<svg></svg>' });
     assert.ok(html.includes('<svg></svg>'));
     assert.ok(!html.includes('${'));
   });
 
-  test('robot and seven segment templates render with CSP', () => {
-    for (const f of ['robot/venusRobotUI.html', 'sevensegboard/venusSevenSegBoardUI.html']) {
+  test('robot, seven segment and memory templates render with CSP', () => {
+    for (const f of ['robot/venusRobotUI.html', 'sevensegboard/venusSevenSegBoardUI.html', 'memoryui/memoryNew.html', 'memoryui/memoryClassic.html']) {
       const html = renderWebviewHtml(fs.readFileSync(path.join(root, 'src', f), 'utf8'), values, { svgSource: '<svg></svg>' });
       assert.ok(html.includes('Content-Security-Policy'), f);
       const scripts = html.match(/<script[\s>]/g)?.length ?? 0;

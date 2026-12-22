@@ -436,6 +436,11 @@ export class VenusRuntime extends EventEmitter {
         this.initiateRun(EscapeCondidtion.continue);
     }
 
+	/** Neither running nor ended: the program waits at a stop. */
+	public static get idle(): boolean {
+		return simulator.driver.timer == null && !simulator.driver.sim.isDone();
+	}
+
 	/**
 	 * Stop execution
 	 */
@@ -481,6 +486,7 @@ export class VenusRuntime extends EventEmitter {
 						}
 						break;
 				}
+				MemoryUI.getInstance().runStateChanged();
             } catch (e) {
                 this.runEnd();
                 simulator.driver.handleError("initiateRun", e);

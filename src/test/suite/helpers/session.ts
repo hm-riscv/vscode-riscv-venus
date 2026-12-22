@@ -48,7 +48,8 @@ let firstLaunchDone = false;
 // (no real DOM here; pre-existing). Absorb exactly that error, like runtime.test.ts does, so it does not fail a test.
 // The swallow listener stays until the first ClassCastException is seen or the first session terminated (whichever
 // first), so no timing guess decides; any other uncaught error is forwarded to the original listeners.
-function absorbInitError(sessionEnded: Promise<void>): void {
+// Exported for tests that activate the extension (and so load the driver) before any session.
+export function absorbInitError(sessionEnded: Promise<void>): void {
   if (firstLaunchDone) { return; }
   firstLaunchDone = true;
   const saved = process.listeners('uncaughtException');
