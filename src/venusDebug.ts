@@ -17,7 +17,7 @@ import { AssemblyView, riscvDisassemblyProvider } from './assemblyView';
 import { DisassemblyDecoratorProvider } from './assemblyDecorator';
 import * as helpers from './venusHelpers';
 import { VenusRenderer } from './venusRenderer';
-import { VenusLedMatrixUI, Color, LedMatrix, UIState } from './ledmatrix/venusLedMatrixUI';
+import { VenusLedMatrixUI, LedMatrix, UIState } from './ledmatrix/venusLedMatrixUI';
 import { VenusRobotUI } from './robot/venusRobotUI';
 import { VenusSevenSegBoardUI } from './sevensegboard/venusSevenSegBoardUI';
 import { MemoryUI } from './memoryui/memoryUI';
@@ -91,10 +91,14 @@ export class VenusDebugSession extends LoggingDebugSession {
 
 	// we don't support multiple threads, so we can use a hardcoded ID for the default thread
 	private static _threadId = 1;
+	/** True from the start of launchRequest until the session is disconnected or disposed. */
+	private static current: VenusDebugSession | undefined;
+	public static get running(): boolean { return VenusDebugSession.current !== undefined; }
 	// a Mock runtime (or debugger)
 	private _runtime: VenusRuntime;
 	private _variableHandles = new Handles<string>();
 	private _configurationDone = new Subject();
+	private _openedViews = new Set<string>();
 
 	private _cancelationTokens = new Map<number, boolean>();
 	//private _isLongrunning = new Map<number, boolean>();
@@ -124,21 +128,26 @@ export class VenusDebugSession extends LoggingDebugSession {
 		// setup event handlers
 		// Can listen to this events with DebugAdapterTracker: https://code.visualstudio.com/api/references/vscode-api#DebugAdapterTracker
 		this._runtime.on('stopOnEntry', () => {
+			this.flushViews();
 			this.updateAssemblyViewDecorator();
 			this.sendEvent(new StoppedEvent('entry', VenusDebugSession._threadId));
 		});
 		this._runtime.on('stopOnStep', () => {
+			this.flushViews();
 			this.updateAssemblyViewDecorator();
 			this.sendEvent(new StoppedEvent('step', VenusDebugSession._threadId));
 		});
 		this._runtime.on('stopOnBreakpoint', () => {
+			this.flushViews();
 			this.updateAssemblyViewDecorator();
 			this.sendEvent(new StoppedEvent('breakpoint', VenusDebugSession._threadId));
 		});
 		this._runtime.on('stopOnDataBreakpoint', () => {
+			this.flushViews();
 			this.sendEvent(new StoppedEvent('data breakpoint', VenusDebugSession._threadId));
 		});
 		this._runtime.on('stopOnException', () => {
+			this.flushViews();
 			this.sendEvent(new StoppedEvent('exception', VenusDebugSession._threadId));
 		});
 		this._runtime.on('breakpointValidated', (bp: VenusBreakpoint) => {
@@ -161,6 +170,7 @@ export class VenusDebugSession extends LoggingDebugSession {
 			this.sendEvent(e);
 		});
 		this._runtime.on('end', () => {
+			this.flushViews();
 			this.sendEvent(new TerminatedEvent());
 		});
 	}
@@ -229,6 +239,7 @@ export class VenusDebugSession extends LoggingDebugSession {
 	}
 
 	protected async launchRequest(response: DebugProtocol.LaunchResponse, args: LaunchRequestArguments) {
+		VenusDebugSession.current = this;
 
 		venusTerminal.appendText('\n');
 		venusTerminal.appendText(`-------------------------------------------------------------------------------------------\n`);
@@ -251,7 +262,9 @@ export class VenusDebugSession extends LoggingDebugSession {
 			VenusLedMatrixUI.createNewInstance(undefined, new UIState(new LedMatrix(args.ledMatrixSize.x, args.ledMatrixSize.y)));
 		}
 
-		VenusRuntime.registerECallReceiver(this.receiveEcall);
+		this._openedViews.clear();
+		args.openViews?.forEach(view => this._openedViews.add(view));
+		VenusRuntime.registerECallReceiver(this.receiveEcall.bind(this));
 		this.resetViews();
 
 		// wait until configuration has finished (and configurationDoneRequest has been called)
@@ -676,7 +689,13 @@ export class VenusDebugSession extends LoggingDebugSession {
 		venusTerminal.appendText(`-------------------------------------------------------------------------------------------\n`);		
 		venusTerminal.appendText('\n');		
 		
+		if (VenusDebugSession.current === this) { VenusDebugSession.current = undefined; } // after the appendText calls, they re-create the terminal
 		this.sendResponse(response);
+	}
+
+	public dispose(): void {
+		if (VenusDebugSession.current === this) { VenusDebugSession.current = undefined; }
+		super.dispose();
 	}
 
 	//---- helpers
@@ -685,11 +704,27 @@ export class VenusDebugSession extends LoggingDebugSession {
 		return new Source(basename(filePath), this.convertDebuggerPathToClient(filePath), undefined, undefined, 'venus-adapter-data');
 	}
 
+	/** Sends any throttled view updates now, so views are current whenever execution stops. */
+	private flushViews(): void {
+		VenusLedMatrixUI.getInstance().flush();
+		VenusSevenSegBoardUI.getInstance().flush();
+		VenusRobotUI.getInstance().flush();
+	}
+
 	private async resetViews() {
 		VenusLedMatrixUI.getInstance().resetLedMatrix();
 		MemoryUI.getInstance().resetMemory();
 		VenusRobotUI.getInstance().resetLedMatrix();
 		AssemblyView.getInstance().updateDisassemblyView(this._runtime, false);
+	}
+
+	private openOnFirstEcall(view: string) {
+		if (workspace.getConfiguration('riscv-venus').get('openViewsOnEcall') && !this._openedViews.has(view)) {
+			this._openedViews.add(view);
+			if (view === "LED Matrix") {VenusLedMatrixUI.getInstance().show(ViewColumn.Two, true);}
+			else if (view === "Robot") {VenusRobotUI.getInstance().show(ViewColumn.Two, true);}
+			else if (view === "Seven Segment Board") {VenusSevenSegBoardUI.getInstance().show(ViewColumn.Two, true);}
+		}
 	}
 
 	/** Opens the view given in "view". The paremeter view maps to the view launch paramter in package.json
@@ -700,7 +735,7 @@ export class VenusDebugSession extends LoggingDebugSession {
 		if (view === "LED Matrix")
 			{VenusLedMatrixUI.getInstance().show(ViewColumn.Two);}
 		else if (view === "Robot")
-			{VenusRobotUI.getInstance().show(ViewColumn.Two);}
+			{VenusRobotUI.getInstance().show();} // no column: Robot always opened Beside here
 		else if (view === "Seven Segment Board")
 			{VenusSevenSegBoardUI.getInstance().show(ViewColumn.Two);}
 		else if (view === "Assembly")
@@ -820,12 +855,15 @@ export class VenusDebugSession extends LoggingDebugSession {
 		let jsonObj = JSON.parse(jString);
 		let result = {};
 		if ((jsonObj.id >= 0x100) && (jsonObj.id <= 0x101)) {
+			this.openOnFirstEcall("LED Matrix");
 			result = VenusLedMatrixUI.getInstance().ecall(jsonObj.id, jsonObj.params);
 			result["handlerFound"] = true
 		} else if (jsonObj.id === 0x110) {
+			this.openOnFirstEcall("Robot");
 			result = VenusRobotUI.getInstance().ecall(jsonObj.id, jsonObj.params);
 			result["handlerFound"] = true
 		} else if ((jsonObj.id >= 0x120) && (jsonObj.id < 0x123)) {
+			this.openOnFirstEcall("Seven Segment Board");
 			result = VenusSevenSegBoardUI.getInstance().ecall(jsonObj.id, jsonObj.params);
 			result["handlerFound"] = true
 		} else if (jsonObj.id === 0x130) {
@@ -869,6 +907,7 @@ export class VenusDebugSession extends LoggingDebugSession {
 		simSettings.setRegesOnInit = workspace.getConfiguration('riscv-venus').get('setRegesOnInit');
 		simSettings.allowAccessBtnStackHeap = workspace.getConfiguration('riscv-venus').get('allowAccessBtnStackHeap');
 		simSettings.maxSteps = workspace.getConfiguration('riscv-venus').get('maxSteps');
+		simSettings.maxInstructionsPerSecond = workspace.getConfiguration('riscv-venus').get('maxInstructionsPerSecond');
 		simSettings.onlyShowUsedRegs = workspace.getConfiguration('riscv-venus').get('onlyShowUsedRegs');
 
 		return simSettings;
