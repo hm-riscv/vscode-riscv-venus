@@ -1,5 +1,6 @@
 import * as vscode from 'vscode'
 import fs from 'fs'
+import { ThrottledUpdate } from '../throttledUpdate'
 
 /**
  * Manages a LED Matrix
@@ -15,6 +16,7 @@ export class VenusLedMatrixUI {
 	private static _extensionUri: vscode.Uri;
 	private _disposables: vscode.Disposable[] = [];
 	private static _uiState: UIState;
+	private _throttle = new ThrottledUpdate(() => this._update());
 
 
 	public static getInstance(): VenusLedMatrixUI {
@@ -48,6 +50,7 @@ export class VenusLedMatrixUI {
 	}
 
 	public dispose() {
+		this._throttle.dispose();
 		VenusLedMatrixUI.instance = undefined;
 
 		// Clean up our resources
@@ -146,33 +149,27 @@ export class VenusLedMatrixUI {
 
 	public ecall(id: number, params: any) : object {
 		if (id == 0x100) {
-			let x = (params.a1 >> 16) & 0xFFFF
+			let x = (params.a1 >>> 16) & 0xFFFF
 			let y = params.a1 & 0xFFFF
-			let red = (params.a2 >> 16) & 0xFF
-			let green = (params.a2 >> 8) & 0xFF
-			let blue = params.a2 & 0xFF
-
-			var color = new Color(red, green, blue)
-
-			VenusLedMatrixUI._uiState.getLedMatrix().setLed(x, y, color)
+			VenusLedMatrixUI._uiState.getLedMatrix().setLed(x, y, params.a2 & 0xFFFFFF)
 		} else if (id == 0x101) {
-			let red = (params.a1 >> 16) & 0xFF
-			let green = (params.a1 >> 8) & 0xFF
-			let blue = params.a1 & 0xFF
-
-			var color = new Color(red, green, blue)
-
-			VenusLedMatrixUI._uiState.getLedMatrix().setAllLed(color)
+			VenusLedMatrixUI._uiState.getLedMatrix().setAllLed(params.a1 & 0xFFFFFF)
 		}
 
-		this._update()
+		this._throttle.schedule()
 
 		return {}
 	}
 
+	/** Sends the pending state now. */
+	public flush() {
+		this._throttle.flush();
+	}
+
 	public resetLedMatrix() {
 		VenusLedMatrixUI._uiState.getLedMatrix().resetMatrix();
-		this._update();
+		this._throttle.schedule();
+		this._throttle.flush();
 	}
 }
 
@@ -189,28 +186,33 @@ export class UIState {
 }
 
 export class LedMatrix {
-	private ledState: Color[]
+	/** Packed colors, 0xRRGGBB */
+	private ledState: number[]
 	readonly xCount: number
 	readonly yCount: number
 
-	setLed(x: number, y: number, color: Color) {
-		if ((x + y*this.xCount) < this.ledState.length){
+	setLed(x: number, y: number, color: number) {
+		if (x < this.xCount && y < this.yCount) {
 			this.ledState[x + y*this.xCount] = color
 		}
 	}
 
-	setAllLed(color: Color) {
-		this.ledState = Array<Color>(this.xCount * this.yCount).fill(color)
+	getLed(x: number, y: number): number {
+		return this.ledState[x + y*this.xCount]
+	}
+
+	setAllLed(color: number) {
+		this.ledState = Array<number>(this.xCount * this.yCount).fill(color)
 	}
 
 	resetMatrix() {
-		this.ledState = Array<Color>(this.xCount * this.yCount).fill(new Color(0,0,0))
+		this.setAllLed(0)
 	}
 
 	/** The length of the led state needs to be xSize * ySize.
 	 * Otherwise the leds are initialized as all off/black.
 	 */
-	constructor(xSize: number, ySize: number, ledState?: Color[]){
+	constructor(xSize: number, ySize: number, ledState?: number[]){
 		this.xCount = xSize;
 		this.yCount = ySize;
 		if (ledState == null || ledState.length != (xSize * ySize)) {
@@ -219,17 +221,4 @@ export class LedMatrix {
 			this.ledState = ledState;
 		}
 	};
-}
-
-export class Color {
-
-	readonly red: number;
-	readonly green: number;
-	readonly blue: number;
-
-	constructor(red: number, green: number, blue: number) {
-		this.red = (red > 255) ? 255 : red;
-		this.green = (green > 255) ? 255 : green;
-		this.blue = (blue > 255) ? 255 : blue;
-	}
 }

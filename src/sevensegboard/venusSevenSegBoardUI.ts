@@ -1,5 +1,6 @@
 import * as vscode from 'vscode'
 import fs from 'fs'
+import { ThrottledUpdate } from '../throttledUpdate';
 
 /**
  * Manages cat coding webview panels
@@ -15,6 +16,7 @@ export class VenusSevenSegBoardUI {
 	private static _extensionUri: vscode.Uri;
 	private _disposables: vscode.Disposable[] = [];
 	private static _uiState: UIState;
+	private _throttle = new ThrottledUpdate(() => this._update());
 
 
 	public static getInstance(): VenusSevenSegBoardUI {
@@ -47,10 +49,11 @@ export class VenusSevenSegBoardUI {
 	}
 
 	public dispose() {
+		this._throttle.dispose();
 		VenusSevenSegBoardUI.instance = undefined;
 
 		// Clean up our resources
-		this._panel.dispose();
+		this._panel?.dispose();
 
 		while (this._disposables.length) {
 			const x = this._disposables.pop();
@@ -126,7 +129,7 @@ export class VenusSevenSegBoardUI {
 	}
 
 	private _update() {
-		this._panel.webview.postMessage({command: "loadState", uiState: VenusSevenSegBoardUI._uiState})
+		this._panel?.webview.postMessage({command: "loadState", uiState: VenusSevenSegBoardUI._uiState});
 	}
 
 	private _getHtmlForWebview(webview: vscode.Webview, ) {
@@ -164,8 +167,13 @@ export class VenusSevenSegBoardUI {
 			result = { "a0": pressed }
 		}
 
-		this._update()
+		this._throttle.schedule();
 		return result
+	}
+
+	/** Sends the pending state now. */
+	public flush() {
+		this._throttle.flush();
 	}
 }
 
