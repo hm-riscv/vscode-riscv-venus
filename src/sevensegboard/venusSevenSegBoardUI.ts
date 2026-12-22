@@ -1,23 +1,19 @@
 import * as vscode from 'vscode'
 import fs from 'fs'
-import { ThrottledUpdate } from '../throttledUpdate';
+import { VenusWebviewPanel } from '../webview/venusWebviewPanel';
 
 /**
- * Manages cat coding webview panels
+ * Manages the Seven Segment Board view
  */
-export class VenusSevenSegBoardUI {
+export class VenusSevenSegBoardUI extends VenusWebviewPanel {
 	/**
 	 * Track the currently panel. Only allow a single panel to exist at a time.
 	 */
 	public static instance: VenusSevenSegBoardUI | undefined;
 
 	public static readonly viewType = 'VenusSevenSegBoardUI';
-	private _panel: vscode.WebviewPanel;
 	private static _extensionUri: vscode.Uri;
-	private _disposables: vscode.Disposable[] = [];
 	private static _uiState: UIState;
-	private _throttle = new ThrottledUpdate(() => this._update());
-
 
 	public static getInstance(): VenusSevenSegBoardUI {
 		if (VenusSevenSegBoardUI.instance) {
@@ -30,17 +26,22 @@ export class VenusSevenSegBoardUI {
 
 	/** Closes the old instance if available and opens a new one */
 	public static createNewInstance(extensionUri: vscode.Uri, uiState?: UIState): VenusSevenSegBoardUI {
-		if (VenusSevenSegBoardUI.instance) {
-			VenusSevenSegBoardUI.instance.dispose();
-		}
+		VenusSevenSegBoardUI.instance?.dispose();
 		VenusSevenSegBoardUI.instance = new VenusSevenSegBoardUI(extensionUri, uiState)
 		return VenusSevenSegBoardUI.instance
 	}
 
 	private constructor(extensionUri?: vscode.Uri, uiState?: UIState) {
-		if (extensionUri) { 
+		super({
+			viewType: VenusSevenSegBoardUI.viewType,
+			title: 'Seven Segment Board',
+			extensionUri: extensionUri ?? VenusSevenSegBoardUI._extensionUri,
+			dir: 'sevensegboard',
+			name: 'venusSevenSegBoardUI'
+		})
+		if (extensionUri) {
 			VenusSevenSegBoardUI._extensionUri = extensionUri;
-		}	
+		}
 		if (uiState) {
 			VenusSevenSegBoardUI._uiState = uiState;
 		} else {
@@ -49,107 +50,29 @@ export class VenusSevenSegBoardUI {
 	}
 
 	public dispose() {
-		this._throttle.dispose();
 		VenusSevenSegBoardUI.instance = undefined;
-
-		// Clean up our resources
-		this._panel?.dispose();
-
-		while (this._disposables.length) {
-			const x = this._disposables.pop();
-			if (x) {
-				x.dispose();
-			}
-		}
+		super.dispose();
 	}
 
-	public show(column? : vscode.ViewColumn) {
+	public show(column? : vscode.ViewColumn, preserveFocus? : boolean) {
 		VenusSevenSegBoardUI._uiState.reset()
-		// If we already have a panel, show it.
-		if (VenusSevenSegBoardUI.instance?._panel) {
-			VenusSevenSegBoardUI.instance._panel.reveal();
-		} else {
-			this._addPanel(column);
+		super.show(column, preserveFocus);
+	}
+
+	protected postState() {
+		this.post({command: "loadState", uiState: VenusSevenSegBoardUI._uiState});
+	}
+
+	protected onMessage(message: any) {
+		if (message.command === 'button_pressed') {
+			VenusSevenSegBoardUI._uiState.setButtonPressed(message.which);
+			this.postState();
 		}
 	}
 
-	private _addPanel(column? : vscode.ViewColumn) {
-
-		// Otherwise, create a new panel.
-		const panel = vscode.window.createWebviewPanel(
-			VenusSevenSegBoardUI.viewType,
-			'Seven Segment Board',
-			column ? column : vscode.ViewColumn.Beside,
-			{
-				// Enable javascript in the webview
-				enableScripts: true,
-
-				// And restrict the webview to only loading content from our extension's `ui` directory.
-				localResourceRoots: [vscode.Uri.joinPath(VenusSevenSegBoardUI._extensionUri, 'src', 'sevensegboard')]
-			}
-		);
-
-		this._panel = panel;
-
-		// Set the webview's initial html content
-		const webview = this._panel.webview;
-		this._panel.webview.html = this._getHtmlForWebview(webview);
-
-		// Listen for when the panel is disposed
-		// This happens when the user closes the panel or when the panel is closed programatically
-		this._panel.onDidDispose(() => this.dispose(), null, this._disposables);
-
-		// Update the content based on view changes
-		this._panel.onDidChangeViewState(
-			e => {
-				if (this._panel.visible) {
-					this._update();
-				}
-			},
-			null,
-			this._disposables
-		);
-
-		// Handle messages from the webview
-		this._panel.webview.onDidReceiveMessage(
-			message => {
-				switch (message.command) {
-					case 'alert':
-						vscode.window.showErrorMessage(message.text);
-						return;
-					case 'button_pressed':
-						VenusSevenSegBoardUI._uiState.setButtonPressed(message.which)
-						this._update()
-						return;
-				}
-			},
-			null,
-			this._disposables
-		);
-	}
-
-	private _update() {
-		this._panel?.webview.postMessage({command: "loadState", uiState: VenusSevenSegBoardUI._uiState});
-	}
-
-	private _getHtmlForWebview(webview: vscode.Webview, ) {
-
-		const htmlPathOnDisk = vscode.Uri.joinPath(VenusSevenSegBoardUI._extensionUri, '/src/sevensegboard/venusSevenSegBoardUI.html');
-		var htmlpath = htmlPathOnDisk.fsPath;
-		var html = fs.readFileSync(htmlpath).toString();
-
-		const onDiskPath = vscode.Uri.joinPath(VenusSevenSegBoardUI._extensionUri, '/src/sevensegboard/venusSevenSegBoardUI.js');
-		const scriptSrc = webview.asWebviewUri(onDiskPath);
-		html = html.replace('${scriptSrc}', scriptSrc.toString());
-
-		const stylePath = vscode.Uri.joinPath(VenusSevenSegBoardUI._extensionUri, '/src/sevensegboard/venusSevenSegBoardUI.css');
-		const styleSrc = webview.asWebviewUri(stylePath);
-		html = html.replace('${styleSrc}', styleSrc.toString());
-
-		const svgPathOnDisk = vscode.Uri.joinPath(VenusSevenSegBoardUI._extensionUri, '/src/sevensegboard/board.svg');
-		html = html.replace('${svgSource}', fs.readFileSync(svgPathOnDisk.fsPath).toString());
-
-		return html;
+	protected extraTemplateValues() {
+		const svg = vscode.Uri.joinPath(VenusSevenSegBoardUI._extensionUri, 'src', 'sevensegboard', 'board.svg');
+		return { svgSource: fs.readFileSync(svg.fsPath).toString() };
 	}
 
 	public ecall(id: number, params: any) : object {
@@ -167,13 +90,8 @@ export class VenusSevenSegBoardUI {
 			result = { "a0": pressed }
 		}
 
-		this._throttle.schedule();
+		this.schedule();
 		return result
-	}
-
-	/** Sends the pending state now. */
-	public flush() {
-		this._throttle.flush();
 	}
 }
 

@@ -3,6 +3,9 @@
 	"displayName": "RISC-V Venus Simulator",
 	"version": "1.9.3",
 	"publisher": "hm",
+	"extensionPack": [
+		"sunshaoce.RISC-V"
+	],
 	"description": "RISC-V Venus Simulator embedded in VS Code",
 	"author": {
 		"name": "Munich University of Applied Sciences",
@@ -138,6 +141,16 @@
 					"minimum": 0,
 					"description": "Maximum number of instructions executed per second while running. 0 = as fast as possible. 10000 matches the pacing of earlier versions."
 				},
+				"riscv-venus.openViewsOnEcall": {
+					"type": "boolean",
+					"default": true,
+					"description": "Open the LED Matrix, Robot or Seven Segment Board view automatically on the first ecall that uses it."
+				},
+				"riscv-venus.closeTerminalOnEdit": {
+					"type": "boolean",
+					"default": true,
+					"description": "Close the Venus Terminal when you edit a RISC-V file while no Venus debug session is running. It opens again on the next start."
+				},
 				"riscv-venus.onlyShowUsedRegs": {
 					"type": "boolean",
 					"default": false,
@@ -146,6 +159,12 @@
 			}
 		},
 		"commands": [
+			{
+				"command": "riscv-venus.debugFile",
+				"category": "Venus",
+				"title": "Run Current File",
+				"icon": "$(play)"
+			},
 			{
 				"command": "riscv-venus.openAssembly",
 				"title": "Venus: Open Assembly",
@@ -227,20 +246,27 @@
 				}
 			}
 		],
+		"menus": {
+			"editor/title/run": [
+				{
+					"command": "riscv-venus.debugFile",
+					"when": "resourceLangId == riscv",
+					"group": "navigation"
+				}
+			],
+			"commandPalette": [
+				{
+					"command": "riscv-venus.debugFile",
+					"when": "editorLangId == riscv"
+				}
+			]
+		},
 		"views": {
 			"debug": [
 				{
 					"when": "venus:showOptionsMenu",
 					"id": "riscv-venus.venusMenu",
 					"name": "Venus Options"
-				}
-			]
-		},
-		"menus": {
-			"view/title": [
-				{
-					"command": "riscv-venus.openAssembly",
-					"when": "view == venusAssembly"
 				}
 			]
 		},
@@ -415,6 +441,70 @@
 				"variables": {
 					"AskForProgramName": "extension.riscv-venus.getProgramName"
 				}
+			}
+		],
+		"walkthroughs": [
+			{
+				"id": "gettingStarted",
+				"title": "Get started with RISC-V Venus",
+				"description": "A short tour of where to find what in the extension.",
+				"steps": [
+					{
+						"id": "run",
+						"title": "Run a program",
+						"description": "Click the play button in the editor title or press F5. No launch.json needed.\n[Run Current File](command:riscv-venus.debugFile)",
+						"media": {
+							"markdown": "src/documentation/walkthrough/run.md"
+						},
+						"completionEvents": [
+							"onCommand:riscv-venus.debugFile"
+						]
+					},
+					{
+						"id": "views",
+						"title": "Find the views",
+						"description": "Open \"Venus Options\" in the Run and Debug view to reach all views.\n[Show Run and Debug](command:workbench.view.debug)",
+						"media": {
+							"markdown": "src/documentation/walkthrough/views.md"
+						},
+						"completionEvents": [
+							"onCommand:workbench.view.debug"
+						]
+					},
+					{
+						"id": "autoViews",
+						"title": "Views open on their own",
+						"description": "Views open on the first ecall that uses them.",
+						"media": {
+							"markdown": "src/documentation/walkthrough/auto-views.md"
+						},
+						"completionEvents": [
+							"onStepSelected"
+						]
+					},
+					{
+						"id": "settings",
+						"title": "Settings",
+						"description": "Tune speed, terminal behaviour, views and number format.\n[Open Settings](command:riscv-venus.openSettings)",
+						"media": {
+							"markdown": "src/documentation/walkthrough/settings.md"
+						},
+						"completionEvents": [
+							"onCommand:riscv-venus.openSettings"
+						]
+					},
+					{
+						"id": "docs",
+						"title": "Documentation",
+						"description": "Read about views, ecalls and launch options.\n[Open Documentation](command:riscv-venus.openDocumentation)",
+						"media": {
+							"markdown": "src/documentation/walkthrough/docs.md"
+						},
+						"completionEvents": [
+							"onCommand:riscv-venus.openDocumentation"
+						]
+					}
+				]
 			}
 		]
 	}
