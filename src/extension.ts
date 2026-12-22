@@ -18,6 +18,7 @@ import { MemoryUI } from './memoryui/memoryUI';
 import { venusTerminal } from './terminal/venusTerminal';
 import { VenusMenuProvider } from './menu/venusMenu';
 import { AssemblyView } from './assemblyView';
+import { registerCloseTerminalOnEdit } from './terminal/closeOnEdit';
 
 /*
  * The compile time flag 'runMode' controls how the debug adapter is run.
@@ -59,6 +60,24 @@ export function activate(context: vscode.ExtensionContext) {
 
 	context.subscriptions.push(vscode.commands.registerCommand('riscv-venus.openSevenSegBoardUI', async config => {
 		VenusSevenSegBoardUI.getInstance().show();
+	}));
+
+	context.subscriptions.push(registerCloseTerminalOnEdit());
+
+	context.subscriptions.push(vscode.commands.registerCommand('riscv-venus.debugFile', async () => {
+		// the walkthrough page is the active editor when its button is clicked, so fall back to a visible riscv editor
+		const doc = (vscode.window.activeTextEditor ?? vscode.window.visibleTextEditors.find(e => e.document.languageId === 'riscv'))?.document;
+		if (!doc || doc.languageId !== 'riscv') {
+			vscode.window.showInformationMessage('Open a RISC-V assembly file to run it.');
+			return false;
+		}
+		if (doc.isUntitled || doc.uri.scheme !== 'file') {
+			vscode.window.showInformationMessage('Save the RISC-V file before running it.');
+			return false;
+		}
+		return vscode.debug.startDebugging(vscode.workspace.getWorkspaceFolder(doc.uri), {
+			type: 'venus', request: 'launch', name: 'Venus: Run Current File', program: doc.uri.fsPath, stopOnEntry: false
+		});
 	}));
 
 	context.subscriptions.push(vscode.commands.registerCommand('riscv-venus.openAssembly', async config => {

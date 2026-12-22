@@ -1,23 +1,18 @@
 import * as vscode from 'vscode'
-import fs from 'fs'
-import { ThrottledUpdate } from '../throttledUpdate';
+import { VenusWebviewPanel } from '../webview/venusWebviewPanel';
 
 /**
- * Manages cat coding webview panels
+ * Manages the Robot view
  */
-export class VenusRobotUI {
+export class VenusRobotUI extends VenusWebviewPanel {
 	/**
 	 * Track the currently panel. Only allow a single panel to exist at a time.
 	 */
 	public static instance: VenusRobotUI | undefined;
 
 	public static readonly viewType = 'VenusRobotUI';
-	private _panel: vscode.WebviewPanel;
 	private static _extensionUri: vscode.Uri;
-	private _disposables: vscode.Disposable[] = [];
 	private static _uiState: UIState;
-	private _throttle = new ThrottledUpdate(() => this._update());
-
 
 	public static getInstance(): VenusRobotUI {
 		if (VenusRobotUI.instance) {
@@ -30,14 +25,19 @@ export class VenusRobotUI {
 
 	/** Closes the old instance if available and opens a new one */
 	public static createNewInstance(extensionUri: vscode.Uri, uiState?: UIState): VenusRobotUI {
-		if (VenusRobotUI.instance) {
-			VenusRobotUI.instance.dispose();
-		}
+		VenusRobotUI.instance?.dispose();
 		VenusRobotUI.instance = new VenusRobotUI(extensionUri, uiState)
 		return VenusRobotUI.instance
 	}
 
 	private constructor(extensionUri?: vscode.Uri, uiState?: UIState) {
+		super({
+			viewType: VenusRobotUI.viewType,
+			title: 'Robot',
+			extensionUri: extensionUri ?? VenusRobotUI._extensionUri,
+			dir: 'robot',
+			name: 'venusRobotUI'
+		})
 		if (extensionUri)
 			VenusRobotUI._extensionUri = extensionUri
 		if (uiState) {
@@ -48,99 +48,12 @@ export class VenusRobotUI {
 	}
 
 	public dispose() {
-		this._throttle.dispose();
 		VenusRobotUI.instance = undefined;
-
-		// Clean up our resources
-		this._panel?.dispose();
-
-		while (this._disposables.length) {
-			const x = this._disposables.pop();
-			if (x) {
-				x.dispose();
-			}
-		}
+		super.dispose();
 	}
 
-	public show(column? : vscode.ViewColumn) {
-		// If we already have a panel, show it.
-		if (VenusRobotUI.instance?._panel) {
-			VenusRobotUI.instance._panel.reveal();
-		} else {
-			this._addPanel();
-		}
-	}
-
-	private _addPanel(column? : vscode.ViewColumn) {
-
-		// Otherwise, create a new panel.
-		const panel = vscode.window.createWebviewPanel(
-			VenusRobotUI.viewType,
-			'Robot',
-			column ? column : vscode.ViewColumn.Beside,
-			{
-				// Enable javascript in the webview
-				enableScripts: true,
-
-				// And restrict the webview to only loading content from our extension's `ui` directory.
-				localResourceRoots: [vscode.Uri.joinPath(VenusRobotUI._extensionUri, 'src', 'robot')]
-			}
-		);
-
-		this._panel = panel;
-
-		// Set the webview's initial html content
-		const webview = this._panel.webview;
-		this._panel.webview.html = this._getHtmlForWebview(webview);
-
-		// Listen for when the panel is disposed
-		// This happens when the user closes the panel or when the panel is closed programatically
-		this._panel.onDidDispose(() => this.dispose(), null, this._disposables);
-
-		// Update the content based on view changes
-		this._panel.onDidChangeViewState(
-			e => {
-				if (this._panel.visible) {
-					this._update();
-				}
-			},
-			null,
-			this._disposables
-		);
-
-		// Handle messages from the webview
-		this._panel.webview.onDidReceiveMessage(
-			message => {
-				switch (message.command) {
-					case 'alert':
-						vscode.window.showErrorMessage(message.text);
-						return;
-				}
-			},
-			null,
-			this._disposables
-		);
-	}
-
-	private _update() {
-		this._panel?.webview.postMessage({command: "loadState", uiState: VenusRobotUI._uiState});
-	}
-
-	private _getHtmlForWebview(webview: vscode.Webview, ) {
-
-		const htmlPathOnDisk = vscode.Uri.joinPath(VenusRobotUI._extensionUri, '/src/robot/venusRobotUI.html');
-		var htmlpath = htmlPathOnDisk.fsPath;
-		var html = fs.readFileSync(htmlpath).toString();
-
-		const onDiskPath = vscode.Uri.joinPath(VenusRobotUI._extensionUri, '/src/robot/venusRobotUI.js');
-		const scriptSrc = webview.asWebviewUri(onDiskPath);
-		html = html.replace('${scriptSrc}', scriptSrc.toString());
-
-		const stylePath = vscode.Uri.joinPath(VenusRobotUI._extensionUri, '/src/robot/venusRobotUI.css');
-		const styleSrc = webview.asWebviewUri(stylePath);
-		html = html.replace('${styleSrc}', styleSrc.toString());
-
-		return html;
+	protected postState() {
+		this.post({command: "loadState", uiState: VenusRobotUI._uiState});
 	}
 
 	public ecall(id : number, params : any) : object {
@@ -148,19 +61,14 @@ export class VenusRobotUI {
 		let row : number = params.a1;
 		let values : number = params.a2;
 		VenusRobotUI._uiState.getLedMatrix().setLedRow(row, values)
-		this._throttle.schedule();
+		this.schedule();
 		return {}
-	}
-
-	/** Sends the pending state now. */
-	public flush() {
-		this._throttle.flush();
 	}
 
 	public resetLedMatrix() {
 		VenusRobotUI._uiState.getLedMatrix().resetMatrix()
-		this._throttle.schedule();
-		this._throttle.flush();
+		this.schedule();
+		this.flush();
 	}
 }
 

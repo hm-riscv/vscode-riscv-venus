@@ -1,0 +1,12 @@
+body {
+	background-color: var(--vscode-editor-background);
+	color: var(--vscode-editor-foreground);
+	font-family: var(--vscode-font-family);
+	font-size: var(--vscode-font-size);
+}
+
+/* display behind the LEDs, was pure black */
+#bg {
+	fill: #1e1e1e;
+	stroke: var(--vscode-panel-border, #808080);
+}

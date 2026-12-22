@@ -31,7 +31,7 @@ suite('SevenSegBoard and Robot throttling', () => {
   test('robot resetLedMatrix sends the cleared state immediately', () => {
     const ui = VenusRobotUI.createNewInstance(vscode.Uri.file('/'));
     let sent = 0;
-    (ui as any)._update = () => { sent++; };
+    (ui as any).postState = () => { sent++; };
     ui.resetLedMatrix();
     assert.strictEqual(sent, 1);
     ui.dispose();

@@ -91,10 +91,14 @@ export class VenusDebugSession extends LoggingDebugSession {
 
 	// we don't support multiple threads, so we can use a hardcoded ID for the default thread
 	private static _threadId = 1;
+	/** True from the start of launchRequest until the session is disconnected or disposed. */
+	private static current: VenusDebugSession | undefined;
+	public static get running(): boolean { return VenusDebugSession.current !== undefined; }
 	// a Mock runtime (or debugger)
 	private _runtime: VenusRuntime;
 	private _variableHandles = new Handles<string>();
 	private _configurationDone = new Subject();
+	private _openedViews = new Set<string>();
 
 	private _cancelationTokens = new Map<number, boolean>();
 	//private _isLongrunning = new Map<number, boolean>();
@@ -235,6 +239,7 @@ export class VenusDebugSession extends LoggingDebugSession {
 	}
 
 	protected async launchRequest(response: DebugProtocol.LaunchResponse, args: LaunchRequestArguments) {
+		VenusDebugSession.current = this;
 
 		venusTerminal.appendText('\n');
 		venusTerminal.appendText(`-------------------------------------------------------------------------------------------\n`);
@@ -257,7 +262,9 @@ export class VenusDebugSession extends LoggingDebugSession {
 			VenusLedMatrixUI.createNewInstance(undefined, new UIState(new LedMatrix(args.ledMatrixSize.x, args.ledMatrixSize.y)));
 		}
 
-		VenusRuntime.registerECallReceiver(this.receiveEcall);
+		this._openedViews.clear();
+		args.openViews?.forEach(view => this._openedViews.add(view));
+		VenusRuntime.registerECallReceiver(this.receiveEcall.bind(this));
 		this.resetViews();
 
 		// wait until configuration has finished (and configurationDoneRequest has been called)
@@ -682,7 +689,13 @@ export class VenusDebugSession extends LoggingDebugSession {
 		venusTerminal.appendText(`-------------------------------------------------------------------------------------------\n`);		
 		venusTerminal.appendText('\n');		
 		
+		if (VenusDebugSession.current === this) { VenusDebugSession.current = undefined; } // after the appendText calls, they re-create the terminal
 		this.sendResponse(response);
+	}
+
+	public dispose(): void {
+		if (VenusDebugSession.current === this) { VenusDebugSession.current = undefined; }
+		super.dispose();
 	}
 
 	//---- helpers
@@ -705,6 +718,15 @@ export class VenusDebugSession extends LoggingDebugSession {
 		AssemblyView.getInstance().updateDisassemblyView(this._runtime, false);
 	}
 
+	private openOnFirstEcall(view: string) {
+		if (workspace.getConfiguration('riscv-venus').get('openViewsOnEcall') && !this._openedViews.has(view)) {
+			this._openedViews.add(view);
+			if (view === "LED Matrix") {VenusLedMatrixUI.getInstance().show(ViewColumn.Two, true);}
+			else if (view === "Robot") {VenusRobotUI.getInstance().show(ViewColumn.Two, true);}
+			else if (view === "Seven Segment Board") {VenusSevenSegBoardUI.getInstance().show(ViewColumn.Two, true);}
+		}
+	}
+
 	/** Opens the view given in "view". The paremeter view maps to the view launch paramter in package.json
 	 * TODO: Make the ViewColumn an option.
 	*/
@@ -713,7 +735,7 @@ export class VenusDebugSession extends LoggingDebugSession {
 		if (view === "LED Matrix")
 			{VenusLedMatrixUI.getInstance().show(ViewColumn.Two);}
 		else if (view === "Robot")
-			{VenusRobotUI.getInstance().show(ViewColumn.Two);}
+			{VenusRobotUI.getInstance().show();} // no column: Robot always opened Beside here
 		else if (view === "Seven Segment Board")
 			{VenusSevenSegBoardUI.getInstance().show(ViewColumn.Two);}
 		else if (view === "Assembly")
@@ -833,12 +855,15 @@ export class VenusDebugSession extends LoggingDebugSession {
 		let jsonObj = JSON.parse(jString);
 		let result = {};
 		if ((jsonObj.id >= 0x100) && (jsonObj.id <= 0x101)) {
+			this.openOnFirstEcall("LED Matrix");
 			result = VenusLedMatrixUI.getInstance().ecall(jsonObj.id, jsonObj.params);
 			result["handlerFound"] = true
 		} else if (jsonObj.id === 0x110) {
+			this.openOnFirstEcall("Robot");
 			result = VenusRobotUI.getInstance().ecall(jsonObj.id, jsonObj.params);
 			result["handlerFound"] = true
 		} else if ((jsonObj.id >= 0x120) && (jsonObj.id < 0x123)) {
+			this.openOnFirstEcall("Seven Segment Board");
 			result = VenusSevenSegBoardUI.getInstance().ecall(jsonObj.id, jsonObj.params);
 			result["handlerFound"] = true
 		} else if (jsonObj.id === 0x130) {

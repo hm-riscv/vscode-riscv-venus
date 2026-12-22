@@ -229,3 +229,11 @@ suite('Unit: commands', () => {
     assert.ok(pkg.contributes.commands.length > 0);
   });
 });
+
+suite('Unit: extension pack', () => {
+  test('RISC-V syntax extension is installed with Venus but not required', () => {
+    const json = vscode.extensions.getExtension(`${pkg.publisher}.${pkg.name}`)!.packageJSON;
+    assert.deepStrictEqual(json.extensionPack, ['sunshaoce.RISC-V']);
+    assert.strictEqual(json.extensionDependencies, undefined);
+  });
+});

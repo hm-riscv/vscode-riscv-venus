@@ -1,5 +1,10 @@
+/** @param {number} color 24-bit RGB from the program; 0 means off */
+function ledFill(color) {
+	return color === 0 ? LedMatrix.offColor : '#' + color.toString(16).padStart(6, '0');
+}
+
 class LedMatrix {
-	static offColor  = `rgb(0, 0, 0)`;
+	static offColor  = `#2b2b2b`;
 	/**
 	 *
 	 * @param {number} xCount x amount of leds
@@ -78,7 +83,7 @@ class LedMatrix {
 		for (let x = 0; x < this.xCount; x++) {
 			for (let y = 0; y < this.yCount; y++) {
 				let color = ledState[x + y * this.xCount];
-				this.setLed(x, y, '#' + color.toString(16).padStart(6, '0'));
+				this.setLed(x, y, ledFill(color));
 			}
 		}
 	}
