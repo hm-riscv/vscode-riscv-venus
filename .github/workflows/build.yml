@@ -7,8 +7,12 @@ permissions:
 
 jobs:
   build:
-    name: Build and package
-    runs-on: windows-latest
+    name: Build, lint and test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
     - name: Checkout code
       uses: actions/checkout@v7
@@ -18,22 +22,45 @@ jobs:
       uses: actions/setup-node@v7
       with:
         node-version: '22'
+        cache: npm
     - name: Install dependencies
-      run: npm install
+      run: npm ci
+    - name: Lint
+      run: npm run eslint
     - name: Set up Java 8
       # venus builds with Gradle 4.9, which only runs on Java 8-10
       uses: actions/setup-java@v6
       with:
         distribution: temurin
         java-version: '8'
+        cache: gradle
     - name: Build venus
-      run: npx grunt buildvenus
+      shell: bash
+      # Maven Central answers 429 to shared runner IPs; retry the dependency downloads
+      run: |
+        for i in 1 2 3 4; do
+          npx grunt buildvenus && exit 0
+          echo "buildvenus failed (attempt $i), retrying"
+          sleep $((i * 30))
+        done
+        exit 1
     - name: Build extension
       run: npm run compile
+    - name: Test (Linux)
+      if: runner.os == 'Linux'
+      run: xvfb-run -a npm test
+    - name: Test
+      if: runner.os != 'Linux'
+      run: npm test
     - name: Package extension
-      run: npm run package    
-    - run: mv riscv-venus-*.vsix riscv-venus.vsix
-    - uses: actions/upload-artifact@v7
+      if: matrix.os == 'windows-latest'
+      run: npm run package
+    - name: Rename package
+      if: matrix.os == 'windows-latest'
+      run: mv riscv-venus-*.vsix riscv-venus.vsix
+    - name: Upload package
+      if: matrix.os == 'windows-latest'
+      uses: actions/upload-artifact@v7
       with:
         name: vsix-package
         path: riscv-venus.vsix
