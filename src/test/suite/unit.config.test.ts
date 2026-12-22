@@ -2,6 +2,7 @@ import * as assert from 'assert';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { toPosixPath } from '../../venusHelpers';
+import { formatRegister, parseRegister, settingsChangeAction } from '../../registerFormat';
 import { integerVariables, register, resetSimulatorDefaults, startSession, TestSession, writeProgram } from './helpers/session';
 
 const pkg = require('../../../package.json');
@@ -74,11 +75,13 @@ suite('Unit: settings reach the simulator', () => {
     this.timeout(180000);
     const program = 'li a0, 65\necall\n';
     const shown: Record<string, string> = {};
-    for (const format of ['hex', 'binary', 'decimal', 'ascii']) {
+    const floats: Record<string, string> = {};
+    for (const format of ['hex', 'binary', 'decimal', 'unsigned', 'ascii']) {
       const s = await run('variableFormat', format, program, { stopOnEntry: true });
       await s.waitFor('stopped', b => b.reason === 'entry');
       await stepOnce(s);
       shown[format] = await register(s, 'a0');
+      floats[format] = await register(s, 'f00');
       await s.stop();
       current = undefined;
     }
@@ -86,8 +89,12 @@ suite('Unit: settings reach the simulator', () => {
       hex: '0x00000041',
       binary: '00000000000000000000000001000001',
       decimal: '65',
-      ascii: '\u0000\u0000\u0000A',
+      unsigned: '65',
+      ascii: '...A',
     });
+    // float registers show unsigned like decimal
+    assert.strictEqual(floats.unsigned, floats.decimal);
+    assert.notStrictEqual(floats.decimal, floats.hex);
   });
 
   test('setRegesOnInit decides whether sp starts at the stack top', async function () {
@@ -235,5 +242,100 @@ suite('Unit: extension pack', () => {
     const json = vscode.extensions.getExtension(`${pkg.publisher}.${pkg.name}`)!.packageJSON;
     assert.deepStrictEqual(json.extensionPack, ['sunshaoce.RISC-V']);
     assert.strictEqual(json.extensionDependencies, undefined);
+  });
+});
+
+suite('Unit: memory view setting', () => {
+  test('memoryView.layout picks new or classic, default new', () => {
+    const p = pkg.contributes.configuration.properties['riscv-venus.memoryView.layout'];
+    assert.deepStrictEqual(p.enum, ['new', 'classic']);
+    assert.strictEqual(p.default, 'new');
+    assert.strictEqual(p.description, 'Layout of the Memory view. You can switch it in the view itself.');
+    assert.strictEqual(vscode.workspace.getConfiguration('riscv-venus').get('memoryView.layout'), 'new');
+  });
+});
+
+suite('Unit: register format', () => {
+  const cfg = () => vscode.workspace.getConfiguration('riscv-venus');
+  setup(async () => { await resetSimulatorDefaults(); });
+  teardown(async () => { await resetSimulatorDefaults(); });
+
+  test('variableFormat has five values, default hex', () => {
+    const p = pkg.contributes.configuration.properties['riscv-venus.variableFormat'];
+    assert.deepStrictEqual(p.enum, ['hex', 'decimal', 'unsigned', 'binary', 'ascii']);
+    assert.strictEqual(p.default, 'hex');
+  });
+
+  test('formatRegister shows -1, 65 and 0 in every format', () => {
+    const shown = (f: string) => [-1, 65, 0].map(v => formatRegister(v, f));
+    assert.deepStrictEqual(shown('hex'), ['0xFFFFFFFF', '0x00000041', '0x00000000']);
+    assert.deepStrictEqual(shown('decimal'), ['-1', '65', '0']);
+    assert.deepStrictEqual(shown('unsigned'), ['4294967295', '65', '0']);
+    assert.deepStrictEqual(shown('binary'), ['1'.repeat(32), '1000001'.padStart(32, '0'), '0'.repeat(32)]);
+    assert.deepStrictEqual(shown('ascii'), ['....', '...A', '....']);
+    assert.strictEqual(formatRegister(0x48692141, 'ascii'), 'Hi!A');
+    assert.strictEqual(formatRegister(0x7F200A7E, 'ascii'), '. .~');
+    // an unsigned 32-bit value from the simulator is still shown signed in decimal
+    assert.strictEqual(formatRegister(0xFFFFFFFF, 'decimal'), '-1');
+  });
+
+  test('parseRegister reads the current format and 0x in every format', () => {
+    assert.strictEqual(parseRegister('41', 'hex'), 0x41);
+    assert.strictEqual(parseRegister('-1', 'decimal'), -1);
+    assert.strictEqual(parseRegister('4294967295', 'unsigned'), 4294967295);
+    assert.strictEqual(parseRegister('65', 'unsigned'), 65);
+    assert.strictEqual(parseRegister('101', 'binary'), 5);
+    assert.strictEqual(parseRegister('A', 'ascii'), 65);
+    assert.strictEqual(parseRegister('Hi!', 'ascii'), 0x486921);
+    assert.strictEqual(parseRegister('ABCD', 'ascii'), 0x41424344);
+    assert.strictEqual(parseRegister(' ', 'ascii'), 0x20);
+    for (const v of [0x41424344, 0x20217E41, 0x41]) {
+      // printable values round-trip; 0x41 shows as '...A', which reads back as the dots too
+      const back = parseRegister(formatRegister(v, 'ascii'), 'ascii');
+      assert.strictEqual(back, v === 0x41 ? 0x2E2E2E41 : v);
+    }
+    for (const f of ['hex', 'decimal', 'unsigned', 'binary', 'ascii']) {
+      assert.strictEqual(parseRegister('0x41', f), 0x41, f);
+    }
+    for (const [text, f] of [['12abc', 'decimal'], ['2', 'binary'], ['xyz', 'hex'], ['', 'ascii'], ['ABCDE', 'ascii'], ['\u0100', 'ascii'], ['0x100000000', 'hex'], ['-2147483649', 'decimal']]) {
+      assert.ok(Number.isNaN(parseRegister(text, f)), `${f} '${text}'`);
+    }
+  });
+
+  test('only a variableFormat-only change avoids the settings stop', () => {
+    const keys = ['variableFormat', 'maxSteps', 'memoryView'];
+    const changed = (...sections: string[]) => (s: string) => sections.includes(s);
+    assert.strictEqual(settingsChangeAction(changed('riscv-venus.variableFormat'), keys, false), undefined);
+    assert.strictEqual(settingsChangeAction(changed('riscv-venus.variableFormat'), keys, true), 'refresh');
+    assert.strictEqual(settingsChangeAction(changed('riscv-venus.maxSteps'), keys, false), 'stop');
+    assert.strictEqual(settingsChangeAction(changed('riscv-venus.variableFormat', 'riscv-venus.memoryView'), keys, false), 'stop');
+    assert.strictEqual(settingsChangeAction(changed('editor.fontSize'), keys, false), 'stop');
+    // the adapter lists the keys from the configuration object, which must expose them
+    const cfg = vscode.workspace.getConfiguration('riscv-venus');
+    const listed = Object.keys(cfg).filter(k => typeof (cfg as any)[k] !== 'function');
+    assert.ok(['variableFormat', 'maxSteps', 'memoryView'].every(k => listed.includes(k)), 'got: ' + listed.join(', '));
+  });
+
+  test('the status bar command cycles hex, decimal, unsigned, binary, ascii', async function () {
+    this.timeout(60000);
+    await vscode.extensions.getExtension(`${pkg.publisher}.${pkg.name}`)!.activate();
+    const seen: unknown[] = [];
+    for (let i = 0; i < 5; i++) {
+      await vscode.commands.executeCommand('riscv-venus.cycleVariableFormat');
+      seen.push(cfg().get('variableFormat'));
+    }
+    assert.deepStrictEqual(seen, ['decimal', 'unsigned', 'binary', 'ascii', 'hex']);
+  });
+
+  test('the Variables context menu offers the five formats for venus sessions', async function () {
+    this.timeout(60000);
+    await vscode.extensions.getExtension(`${pkg.publisher}.${pkg.name}`)!.activate();
+    const entry = pkg.contributes.menus['debug/variables/context'].find((m: any) => m.submenu === 'riscv-venus.registerFormat');
+    assert.ok(entry, 'submenu missing in debug/variables/context');
+    assert.strictEqual(entry.when, 'debugType == venus');
+    const items = pkg.contributes.menus['riscv-venus.registerFormat'].map((m: any) => m.command);
+    assert.deepStrictEqual(items, ['hex', 'decimal', 'unsigned', 'binary', 'ascii'].map(f => 'riscv-venus.variableFormat.' + f));
+    await vscode.commands.executeCommand('riscv-venus.variableFormat.unsigned');
+    assert.strictEqual(cfg().get('variableFormat'), 'unsigned');
   });
 });

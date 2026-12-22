@@ -45,7 +45,7 @@ export abstract class VenusWebviewPanel {
 	protected disposables: vscode.Disposable[] = [];
 	private throttle = new ThrottledUpdate(() => this.postState());
 
-	protected constructor(private readonly options: WebviewPanelOptions) {}
+	protected constructor(private options: WebviewPanelOptions) {}
 
 	/** Sends the current state to the webview. */
 	protected abstract postState(): void;
@@ -57,6 +57,12 @@ export abstract class VenusWebviewPanel {
 	protected extraTemplateValues(): Record<string, string> { return {}; }
 
 	protected schedule() { this.throttle.schedule(); }
+
+	/** Loads the template `name` (same dir) into the open panel, or into the next one shown. */
+	protected setTemplate(name: string) {
+		this.options = { ...this.options, name };
+		if (this.panel) { this.panel.webview.html = this.getHtml(this.panel.webview); }
+	}
 
 	/** Sends the pending state now. */
 	public flush() { this.throttle.flush(); }

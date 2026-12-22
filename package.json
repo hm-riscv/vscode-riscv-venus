@@ -99,10 +99,19 @@
 					"default": "hex",
 					"enum": [
 						"hex",
-						"binary",
 						"decimal",
+						"unsigned",
+						"binary",
 						"ascii"
-					]
+					],
+					"enumDescriptions": [
+						"Hexadecimal, for example 0x0000002A",
+						"Signed decimal, for example -1",
+						"Unsigned decimal, for example 4294967295",
+						"Binary, 32 digits",
+						"The four bytes as characters"
+					],
+					"description": "Format of the integer registers in the Variables view. Switch it in the status bar while debugging."
 				},
 				"riscv-venus.forceAlignedAddressing": {
 					"type": "boolean",
@@ -155,6 +164,15 @@
 					"default": true,
 					"description": "Show Venus assembler errors in the editor while you type."
 				},
+				"riscv-venus.memoryView.layout": {
+					"type": "string",
+					"enum": [
+						"new",
+						"classic"
+					],
+					"default": "new",
+					"description": "Layout of the Memory view. You can switch it in the view itself."
+				},
 				"riscv-venus.onlyShowUsedRegs": {
 					"type": "boolean",
 					"default": false,
@@ -195,6 +213,36 @@
 					"light": "images/light/three-bars.svg",
 					"dark": "images/dark/three-bars.svg"
 				}
+			},
+			{
+				"command": "riscv-venus.cycleVariableFormat",
+				"category": "Venus",
+				"title": "Cycle Register Format"
+			},
+			{
+				"command": "riscv-venus.variableFormat.hex",
+				"category": "Venus",
+				"title": "Hex"
+			},
+			{
+				"command": "riscv-venus.variableFormat.decimal",
+				"category": "Venus",
+				"title": "Decimal (signed)"
+			},
+			{
+				"command": "riscv-venus.variableFormat.unsigned",
+				"category": "Venus",
+				"title": "Unsigned Decimal"
+			},
+			{
+				"command": "riscv-venus.variableFormat.binary",
+				"category": "Venus",
+				"title": "Binary"
+			},
+			{
+				"command": "riscv-venus.variableFormat.ascii",
+				"category": "Venus",
+				"title": "ASCII"
 			},
 			{
 				"command": "riscv-venus.openLedMatrixUI",
@@ -263,9 +311,64 @@
 				{
 					"command": "riscv-venus.debugFile",
 					"when": "editorLangId == riscv"
+				},
+				{
+					"command": "riscv-venus.variableFormat.hex",
+					"when": "false"
+				},
+				{
+					"command": "riscv-venus.variableFormat.decimal",
+					"when": "false"
+				},
+				{
+					"command": "riscv-venus.variableFormat.unsigned",
+					"when": "false"
+				},
+				{
+					"command": "riscv-venus.variableFormat.binary",
+					"when": "false"
+				},
+				{
+					"command": "riscv-venus.variableFormat.ascii",
+					"when": "false"
+				}
+			],
+			"debug/variables/context": [
+				{
+					"submenu": "riscv-venus.registerFormat",
+					"when": "debugType == venus",
+					"group": "z_venus"
+				}
+			],
+			"riscv-venus.registerFormat": [
+				{
+					"command": "riscv-venus.variableFormat.hex",
+					"group": "navigation@0"
+				},
+				{
+					"command": "riscv-venus.variableFormat.decimal",
+					"group": "navigation@1"
+				},
+				{
+					"command": "riscv-venus.variableFormat.unsigned",
+					"group": "navigation@2"
+				},
+				{
+					"command": "riscv-venus.variableFormat.binary",
+					"group": "navigation@3"
+				},
+				{
+					"command": "riscv-venus.variableFormat.ascii",
+					"group": "navigation@4"
 				}
 			]
 		},
+		"submenus": [
+			{
+				"id": "riscv-venus.registerFormat",
+				"label": "Venus: Register Format"
+			}
+		],
 		"views": {
 			"debug": [
 				{
