@@ -28,6 +28,21 @@ provided by the separate extension
 installed automatically together with Venus. You can uninstall it; debugging
 works without it.
 
+### Error checking
+
+While you type, Venus assembles the open RISC-V file and marks assembler errors
+in the editor and in the Problems view: unknown instructions, wrong operands,
+invalid registers, immediates out of range and undefined labels, including the
+targets of `jal` and `la`. Instructions outside RV32IM (floating point,
+compressed, atomic, RV64-only, CSR and privileged instructions) are marked as
+"Not supported by Venus (RV32IM)". Files that use `.import` skip
+the label check, since their labels may come from other files. No checks run
+while a Venus debug session is active; they run again when it ends. Files with
+more than 5000 lines are checked only when opened or saved. Turn the checks off
+with the setting `riscv-venus.diagnostics.enabled`.
+
+![Error Checking](docs/diagnostics.png "Error Checking")
+
 Just start debugging with "Run and Debug" to debug the current file:
 
 ![Quick Start](docs/quickstart.gif "Quick Start")
