@@ -7,7 +7,7 @@
 !src/documentation
 !dist/*.js
 !src/{ledmatrix,memoryui,robot,sevensegboard}/*
-!extension/images/**
 !images
 !readme.md
 !LICENSE.txt
+!ThirdPartyNotices.txt

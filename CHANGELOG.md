@@ -1,3 +1,16 @@
+## Unreleased
+* Venus Options: clearer icons (list-tree, lightbulb, database, circuit-board, robot, output)
+* Fix activation for workspaces containing only .S files
+* Remove unused AppVeyor configuration
+* Stop ignoring the committed package-lock.json
+* CI: run lint and tests on Linux and Windows, cache npm and Gradle
+## 1.9.3
+* Publish to Open VSX via trusted publishing
+* Ship ThirdPartyNotices.txt in the extension package
+* Set Variable Format: ignore cancel, work without an open folder
+* Group commands under the Venus category, remove template "Activate Extension" command
+* Venus Options: add Terminal, icons, expand Views by default
+
 ## 1.9.2
 * Normalize all newlines in terminal output (#131)
 * Fix build/release pipeline (Java 8 for Gradle, drop unavailable kotlinx-nodejs)
