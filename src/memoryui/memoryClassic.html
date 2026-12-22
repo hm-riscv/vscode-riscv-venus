@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Memory</title>
+	<link href="${styleSrc}" rel="stylesheet" type="text/css">
+</head>
+<body>
+	<button id="layout" type="button">New view</button>
+	<div id="memory-tab-view">
+		<div class="panel-block">
+			<table id="memory-table" class="table is-striped">
+				<colgroup>
+					<col id="addr-column">
+					<col id="memcolumn0">
+					<col id="memcolumn1">
+					<col id="memcolumn2">
+					<col id="memcolumn3">
+				</colgroup>
+				<thead>
+					<tr>
+						<th>Address</th>
+						<th class="memcolumn0-cell" id="memcolumn0-hdr">+0</th>
+						<th class="memcolumn1-cell" id="memcolumn1-hdr">+1</th>
+						<th class="memcolumn2-cell" id="memcolumn2-hdr">+2</th>
+						<th class="memcolumn3-cell" id="memcolumn3-hdr">+3</th>
+					</tr>
+				</thead>
+				<tr id="mem-row-6">
+					<td>0x00000000</td>
+					<td class="memcolumn0-cell">0</td>
+					<td class="memcolumn1-cell">0</td>
+					<td class="memcolumn2-cell">0</td>
+					<td class="memcolumn3-cell">0</td>
+				</tr>
+				<tr id="mem-row-5">
+					<td>0x00000000</td>
+					<td class="memcolumn0-cell">0</td>
+					<td class="memcolumn1-cell">0</td>
+					<td class="memcolumn2-cell">0</td>
+					<td class="memcolumn3-cell">0</td>
+				</tr>
+				<tr id="mem-row-4">
+					<td>0x00000000</td>
+					<td class="memcolumn0-cell">0</td>
+					<td class="memcolumn1-cell">0</td>
+					<td class="memcolumn2-cell">0</td>
+					<td class="memcolumn3-cell">0</td>
+				</tr>
+				<tr id="mem-row-3">
+					<td>0x00000000</td>
+					<td class="memcolumn0-cell">0</td>
+					<td class="memcolumn1-cell">0</td>
+					<td class="memcolumn2-cell">0</td>
+					<td class="memcolumn3-cell">0</td>
+				</tr>
+				<tr id="mem-row-2">
+					<td>0x00000000</td>
+					<td class="memcolumn0-cell">0</td>
+					<td class="memcolumn1-cell">0</td>
+					<td class="memcolumn2-cell">0</td>
+					<td class="memcolumn3-cell">0</td>
+				</tr>
+				<tr id="mem-row-1">
+					<td>0x00000000</td>
+					<td class="memcolumn0-cell">0</td>
+					<td class="memcolumn1-cell">0</td>
+					<td class="memcolumn2-cell">0</td>
+					<td class="memcolumn3-cell">0</td>
+				</tr>
+				<tr id="mem-row-0">
+					<td>0x00000000</td>
+					<td class="memcolumn0-cell">0</td>
+					<td class="memcolumn1-cell">0</td>
+					<td class="memcolumn2-cell">0</td>
+					<td class="memcolumn3-cell">0</td>
+				</tr>
+				<tr id="mem-row--1">
+					<td>0x00000000</td>
+					<td class="memcolumn0-cell">0</td>
+					<td class="memcolumn1-cell">0</td>
+					<td class="memcolumn2-cell">0</td>
+					<td class="memcolumn3-cell">0</td>
+				</tr>
+				<tr id="mem-row--2">
+					<td>0x00000000</td>
+					<td class="memcolumn0-cell">0</td>
+					<td class="memcolumn1-cell">0</td>
+					<td class="memcolumn2-cell">0</td>
+					<td class="memcolumn3-cell">0</td>
+				</tr>
+				<tr id="mem-row--3">
+					<td>0x00000000</td>
+					<td class="memcolumn0-cell">0</td>
+					<td class="memcolumn1-cell">0</td>
+					<td class="memcolumn2-cell">0</td>
+					<td class="memcolumn3-cell">0</td>
+				</tr>
+				<tr id="mem-row--4">
+					<td>0x00000000</td>
+					<td class="memcolumn0-cell">0</td>
+					<td class="memcolumn1-cell">0</td>
+					<td class="memcolumn2-cell">0</td>
+					<td class="memcolumn3-cell">0</td>
+				</tr>
+				<tr id="mem-row--5">
+					<td>0x00000000</td>
+					<td class="memcolumn0-cell">0</td>
+					<td class="memcolumn1-cell">0</td>
+					<td class="memcolumn2-cell">0</td>
+					<td class="memcolumn3-cell">0</td>
+				</tr>
+				<tr id="mem-row--6">
+					<td>0x00000000</td>
+					<td class="memcolumn0-cell">0</td>
+					<td class="memcolumn1-cell">0</td>
+					<td class="memcolumn2-cell">0</td>
+					<td class="memcolumn3-cell">0</td>
+				</tr>
+			</table>
+		</div>
+		<div class="table-block">
+			<div class="table-row">
+				<div class="field-label">
+					<label class="label" for="mem-move">Address:</label>
+				</div>
+				<div class="field-body">
+					<div class="field">
+						<input id="mem-move" class="input" spellcheck="false">
+					</div>
+					<div class="field">
+						<div class="control">
+							<input id="mem-up" type="button" class="button" value="Up">
+							<input id="mem-down" type="button" class="button" value="Down">
+						</div>
+					</div>
+				</div>
+			</div>
+			<div class="table-row">
+				<div class="field-label">
+					<label class="label">Jump to:</label>
+				</div>
+				<div class="field-body">
+					<div class="field">
+						<div class="control">
+							<div class="select">
+								<select id="address-jump">
+									<option value="" disabled selected hidden>-- choose --</option>
+									<option>Text</option>
+									<option>Data</option>
+									<option>Heap</option>
+									<option>Stack</option>
+								</select>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+			<div class="table-row">
+				<div class="field-label">
+					<label class="label">Display Format:</label>
+				</div>
+				<div class="field-body">
+					<div class="control">
+						<div class="field">
+							<div class="select">
+								<select id="display-settings">
+									<option selected>Hex</option>
+									<option>Binary</option>
+									<option>Decimal</option>
+									<option>Unsigned</option>
+									<option>ASCII</option>
+								</select>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+			<div class="table-row">
+				<div class="field-label">
+					<label class="label">Bytes per Row:</label>
+				</div>
+				<div class="field-body">
+					<div class="control">
+						<div class="field">
+							<div class="select">
+								<select id="display-rows">
+									<option>1</option>
+									<option>2</option>
+									<option selected>4</option>
+								</select>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+	<script src="${scriptSrc}"></script>
+</body>
+</html>

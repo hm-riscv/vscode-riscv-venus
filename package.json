@@ -3,6 +3,9 @@
 	"displayName": "RISC-V Venus Simulator",
 	"version": "1.9.3",
 	"publisher": "hm",
+	"extensionPack": [
+		"sunshaoce.RISC-V"
+	],
 	"description": "RISC-V Venus Simulator embedded in VS Code",
 	"author": {
 		"name": "Munich University of Applied Sciences",
@@ -34,7 +37,7 @@
 		"compileAll": "grunt buildvenus && npm run webpack",
 		"compile": "tsc -p ./src",
 		"eslint": "eslint ./src/**/*.ts",
-		"pretest": "npm run compile",
+		"pretest": "npm run compile && npm run webpack",
 		"test": "node ./out/test/runTest.js",
 		"package": "vsce package",
 		"publish": "vsce publish",
@@ -85,9 +88,8 @@
 	"activationEvents": [
 		"onDebug",
 		"onCommand:extension.riscv-venus.getProgramName",
-		"onCommand:riscv-venus.activate",
 		"onLanguage:riscv",
-		"workspaceContains:**/*.{s, S}"
+		"workspaceContains:**/*.{s,S}"
 	],
 	"contributes": {
 		"configuration": {
@@ -97,10 +99,19 @@
 					"default": "hex",
 					"enum": [
 						"hex",
-						"binary",
 						"decimal",
+						"unsigned",
+						"binary",
 						"ascii"
-					]
+					],
+					"enumDescriptions": [
+						"Hexadecimal, for example 0x0000002A",
+						"Signed decimal, for example -1",
+						"Unsigned decimal, for example 4294967295",
+						"Binary, 32 digits",
+						"The four bytes as characters"
+					],
+					"description": "Format of the integer registers in the Variables view. Switch it in the status bar while debugging."
 				},
 				"riscv-venus.forceAlignedAddressing": {
 					"type": "boolean",
@@ -132,6 +143,36 @@
 					"default": -1,
 					"description": "Max number of steps (negative removes limit):"
 				},
+				"riscv-venus.maxInstructionsPerSecond": {
+					"type": "number",
+					"default": 0,
+					"minimum": 0,
+					"description": "Maximum number of instructions executed per second while running. 0 = as fast as possible. 10000 matches the pacing of earlier versions."
+				},
+				"riscv-venus.openViewsOnEcall": {
+					"type": "boolean",
+					"default": true,
+					"description": "Open the LED Matrix, Robot or Seven Segment Board view automatically on the first ecall that uses it."
+				},
+				"riscv-venus.closeTerminalOnEdit": {
+					"type": "boolean",
+					"default": true,
+					"description": "Close the Venus Terminal when you edit a RISC-V file while no Venus debug session is running. It opens again on the next start."
+				},
+				"riscv-venus.diagnostics.enabled": {
+					"type": "boolean",
+					"default": true,
+					"description": "Show Venus assembler errors in the editor while you type."
+				},
+				"riscv-venus.memoryView.layout": {
+					"type": "string",
+					"enum": [
+						"new",
+						"classic"
+					],
+					"default": "new",
+					"description": "Layout of the Memory view. You can switch it in the view itself."
+				},
 				"riscv-venus.onlyShowUsedRegs": {
 					"type": "boolean",
 					"default": false,
@@ -141,16 +182,15 @@
 		},
 		"commands": [
 			{
-				"command": "riscv-venus.openAssembly",
-				"title": "Venus: Open Assembly",
-				"icon": {
-					"light": "images/light/three-bars.svg",
-					"dark": "images/dark/three-bars.svg"
-				}
+				"command": "riscv-venus.debugFile",
+				"category": "Venus",
+				"title": "Run Current File",
+				"icon": "$(play)"
 			},
 			{
-				"command": "riscv-venus.activate",
-				"title": "Venus: Activate Extension",
+				"command": "riscv-venus.openAssembly",
+				"category": "Venus",
+				"title": "Open Assembly",
 				"icon": {
 					"light": "images/light/three-bars.svg",
 					"dark": "images/dark/three-bars.svg"
@@ -158,7 +198,8 @@
 			},
 			{
 				"command": "riscv-venus.openSettings",
-				"title": "Venus: Open Settings",
+				"category": "Venus",
+				"title": "Open Settings",
 				"icon": {
 					"light": "images/light/three-bars.svg",
 					"dark": "images/dark/three-bars.svg"
@@ -166,15 +207,47 @@
 			},
 			{
 				"command": "riscv-venus.setVariableFormat",
-				"title": "Venus: Set Variable Format",
+				"category": "Venus",
+				"title": "Set Variable Format",
 				"icon": {
 					"light": "images/light/three-bars.svg",
 					"dark": "images/dark/three-bars.svg"
 				}
 			},
 			{
+				"command": "riscv-venus.cycleVariableFormat",
+				"category": "Venus",
+				"title": "Cycle Register Format"
+			},
+			{
+				"command": "riscv-venus.variableFormat.hex",
+				"category": "Venus",
+				"title": "Hex"
+			},
+			{
+				"command": "riscv-venus.variableFormat.decimal",
+				"category": "Venus",
+				"title": "Decimal (signed)"
+			},
+			{
+				"command": "riscv-venus.variableFormat.unsigned",
+				"category": "Venus",
+				"title": "Unsigned Decimal"
+			},
+			{
+				"command": "riscv-venus.variableFormat.binary",
+				"category": "Venus",
+				"title": "Binary"
+			},
+			{
+				"command": "riscv-venus.variableFormat.ascii",
+				"category": "Venus",
+				"title": "ASCII"
+			},
+			{
 				"command": "riscv-venus.openLedMatrixUI",
-				"title": "Venus: Open LED Matrix",
+				"category": "Venus",
+				"title": "Open LED Matrix",
 				"icon": {
 					"light": "images/light/three-bars.svg",
 					"dark": "images/dark/three-bars.svg"
@@ -182,7 +255,8 @@
 			},
 			{
 				"command": "riscv-venus.openRobotUI",
-				"title": "Venus: Open Robot UI",
+				"category": "Venus",
+				"title": "Open Robot UI",
 				"icon": {
 					"light": "images/light/three-bars.svg",
 					"dark": "images/dark/three-bars.svg"
@@ -190,7 +264,8 @@
 			},
 			{
 				"command": "riscv-venus.openSevenSegBoardUI",
-				"title": "Venus: Open Seven Segment Board UI",
+				"category": "Venus",
+				"title": "Open Seven Segment Board UI",
 				"icon": {
 					"light": "images/light/three-bars.svg",
 					"dark": "images/dark/three-bars.svg"
@@ -198,7 +273,8 @@
 			},
 			{
 				"command": "riscv-venus.openMemory",
-				"title": "Venus: Open Memory",
+				"category": "Venus",
+				"title": "Open Memory",
 				"icon": {
 					"light": "images/light/three-bars.svg",
 					"dark": "images/dark/three-bars.svg"
@@ -206,7 +282,8 @@
 			},
 			{
 				"command": "riscv-venus.openTerminal",
-				"title": "Venus: Open Terminal",
+				"category": "Venus",
+				"title": "Open Terminal",
 				"icon": {
 					"light": "images/light/three-bars.svg",
 					"dark": "images/dark/three-bars.svg"
@@ -214,11 +291,82 @@
 			},
 			{
 				"command": "riscv-venus.openDocumentation",
-				"title": "Venus: Open Documentation",
+				"category": "Venus",
+				"title": "Open Documentation",
 				"icon": {
 					"light": "images/light/three-bars.svg",
 					"dark": "images/dark/three-bars.svg"
 				}
+			}
+		],
+		"menus": {
+			"editor/title/run": [
+				{
+					"command": "riscv-venus.debugFile",
+					"when": "resourceLangId == riscv",
+					"group": "navigation"
+				}
+			],
+			"commandPalette": [
+				{
+					"command": "riscv-venus.debugFile",
+					"when": "editorLangId == riscv"
+				},
+				{
+					"command": "riscv-venus.variableFormat.hex",
+					"when": "false"
+				},
+				{
+					"command": "riscv-venus.variableFormat.decimal",
+					"when": "false"
+				},
+				{
+					"command": "riscv-venus.variableFormat.unsigned",
+					"when": "false"
+				},
+				{
+					"command": "riscv-venus.variableFormat.binary",
+					"when": "false"
+				},
+				{
+					"command": "riscv-venus.variableFormat.ascii",
+					"when": "false"
+				}
+			],
+			"debug/variables/context": [
+				{
+					"submenu": "riscv-venus.registerFormat",
+					"when": "debugType == venus",
+					"group": "z_venus"
+				}
+			],
+			"riscv-venus.registerFormat": [
+				{
+					"command": "riscv-venus.variableFormat.hex",
+					"group": "navigation@0"
+				},
+				{
+					"command": "riscv-venus.variableFormat.decimal",
+					"group": "navigation@1"
+				},
+				{
+					"command": "riscv-venus.variableFormat.unsigned",
+					"group": "navigation@2"
+				},
+				{
+					"command": "riscv-venus.variableFormat.binary",
+					"group": "navigation@3"
+				},
+				{
+					"command": "riscv-venus.variableFormat.ascii",
+					"group": "navigation@4"
+				}
+			]
+		},
+		"submenus": [
+			{
+				"id": "riscv-venus.registerFormat",
+				"label": "Venus: Register Format"
 			}
 		],
 		"views": {
@@ -227,14 +375,6 @@
 					"when": "venus:showOptionsMenu",
 					"id": "riscv-venus.venusMenu",
 					"name": "Venus Options"
-				}
-			]
-		},
-		"menus": {
-			"view/title": [
-				{
-					"command": "riscv-venus.openAssembly",
-					"when": "view == venusAssembly"
 				}
 			]
 		},
@@ -409,6 +549,70 @@
 				"variables": {
 					"AskForProgramName": "extension.riscv-venus.getProgramName"
 				}
+			}
+		],
+		"walkthroughs": [
+			{
+				"id": "gettingStarted",
+				"title": "Get started with RISC-V Venus",
+				"description": "A short tour of where to find what in the extension.",
+				"steps": [
+					{
+						"id": "run",
+						"title": "Run a program",
+						"description": "Click the play button in the editor title or press F5. No launch.json needed.\n[Run Current File](command:riscv-venus.debugFile)",
+						"media": {
+							"markdown": "src/documentation/walkthrough/run.md"
+						},
+						"completionEvents": [
+							"onCommand:riscv-venus.debugFile"
+						]
+					},
+					{
+						"id": "views",
+						"title": "Find the views",
+						"description": "Open \"Venus Options\" in the Run and Debug view to reach all views.\n[Show Run and Debug](command:workbench.view.debug)",
+						"media": {
+							"markdown": "src/documentation/walkthrough/views.md"
+						},
+						"completionEvents": [
+							"onCommand:workbench.view.debug"
+						]
+					},
+					{
+						"id": "autoViews",
+						"title": "Views open on their own",
+						"description": "Views open on the first ecall that uses them.",
+						"media": {
+							"markdown": "src/documentation/walkthrough/auto-views.md"
+						},
+						"completionEvents": [
+							"onStepSelected"
+						]
+					},
+					{
+						"id": "settings",
+						"title": "Settings",
+						"description": "Tune speed, terminal behaviour, views and number format.\n[Open Settings](command:riscv-venus.openSettings)",
+						"media": {
+							"markdown": "src/documentation/walkthrough/settings.md"
+						},
+						"completionEvents": [
+							"onCommand:riscv-venus.openSettings"
+						]
+					},
+					{
+						"id": "docs",
+						"title": "Documentation",
+						"description": "Read about views, ecalls and launch options.\n[Open Documentation](command:riscv-venus.openDocumentation)",
+						"media": {
+							"markdown": "src/documentation/walkthrough/docs.md"
+						},
+						"completionEvents": [
+							"onCommand:riscv-venus.openDocumentation"
+						]
+					}
+				]
 			}
 		]
 	}

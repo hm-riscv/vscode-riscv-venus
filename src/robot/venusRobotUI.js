@@ -80,9 +80,6 @@ window.addEventListener('message', event => {
 			let state = message.uiState;
 			ledMatrix.drawFromState(state);
 			break;
-		case 'setLedRow':
-			ledMatrix.setLedRow(message.row, message.values);
-			break;
 	}
 });
 

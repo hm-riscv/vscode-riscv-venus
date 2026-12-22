@@ -5,9 +5,9 @@
 import {
 	Logger, logger,
 	LoggingDebugSession,
-	InitializedEvent, TerminatedEvent, StoppedEvent, BreakpointEvent, OutputEvent,
+	InitializedEvent, TerminatedEvent, StoppedEvent, BreakpointEvent, OutputEvent, InvalidatedEvent,
 	ProgressStartEvent, ProgressUpdateEvent, ProgressEndEvent,
-	Thread, StackFrame, Scope, Source, Handles, Breakpoint, Variable, ContinuedEvent
+	Thread, StackFrame, Scope, Source, Handles, Breakpoint, Variable, ContinuedEvent, MemoryEvent
 } from '@vscode/debugadapter';
 import { DebugProtocol } from '@vscode/debugprotocol';
 import path, { basename } from 'path';
@@ -17,15 +17,19 @@ import { AssemblyView, riscvDisassemblyProvider } from './assemblyView';
 import { DisassemblyDecoratorProvider } from './assemblyDecorator';
 import * as helpers from './venusHelpers';
 import { VenusRenderer } from './venusRenderer';
-import { VenusLedMatrixUI, Color, LedMatrix, UIState } from './ledmatrix/venusLedMatrixUI';
+import { VenusLedMatrixUI, LedMatrix, UIState } from './ledmatrix/venusLedMatrixUI';
 import { VenusRobotUI } from './robot/venusRobotUI';
 import { VenusSevenSegBoardUI } from './sevensegboard/venusSevenSegBoardUI';
 import { MemoryUI } from './memoryui/memoryUI';
+import { LIST_END, readMemory, simulatorSource, writeError, writeMemory } from './memoryui/memoryModel';
 import { venusTerminal } from './terminal/venusTerminal';
 import { JsonObjectExpression } from 'typescript';
 import { Subject } from 'await-notify';
+import { formatRegister, parseRegister, settingsChangeAction } from './registerFormat';
 
 const riscvAsmScheme = 'venus_asm';
+/** Most bytes one readMemory request returns. */
+const MAX_READ = 0x10000;
 
 const regNames = new Map([
 	["0", "zero"],
@@ -91,15 +95,25 @@ export class VenusDebugSession extends LoggingDebugSession {
 
 	// we don't support multiple threads, so we can use a hardcoded ID for the default thread
 	private static _threadId = 1;
+	/** True from the start of launchRequest until the session is disconnected or disposed. */
+	private static current: VenusDebugSession | undefined;
+	public static get running(): boolean { return VenusDebugSession.current !== undefined; }
+	/** A session waits at a stop: memory may be edited. */
+	public static get stopped(): boolean { return VenusDebugSession.current !== undefined && VenusRuntime.idle; }
 	// a Mock runtime (or debugger)
 	private _runtime: VenusRuntime;
 	private _variableHandles = new Handles<string>();
 	private _configurationDone = new Subject();
+	private _openedViews = new Set<string>();
 
 	private _cancelationTokens = new Map<number, boolean>();
 	//private _isLongrunning = new Map<number, boolean>();
 
 	private _reportProgress = false;
+	private _supportsInvalidated = false;
+	/** True while the program is paused (after a 'stopped' event, until the next run or step request). */
+	private _stopped = false;
+	private _configListener: Disposable;
 	private _progressId = 10000;
 	private _cancelledProgressId: string | undefined = undefined;
 	private _isProgressCancellable = true;
@@ -116,29 +130,39 @@ export class VenusDebugSession extends LoggingDebugSession {
 		this.setDebuggerColumnsStartAt1(false);
 		this._runtime = new VenusRuntime();
 
-		workspace.onDidChangeConfiguration(e => {
-			if (e != null) {
+		this._configListener = workspace.onDidChangeConfiguration(e => {
+			const cfg = workspace.getConfiguration('riscv-venus');
+			const keys = Object.keys(cfg).filter(k => typeof (cfg as any)[k] !== 'function');
+			const action = settingsChangeAction(section => e.affectsConfiguration(section), keys, this._stopped);
+			if (action === 'refresh' && this._supportsInvalidated) {
+				this.sendEvent(new InvalidatedEvent(['variables']));
+			} else if (action) {
 				this.sendEvent(new StoppedEvent('settings changed', VenusDebugSession._threadId));
 			}
 		});
 		// setup event handlers
 		// Can listen to this events with DebugAdapterTracker: https://code.visualstudio.com/api/references/vscode-api#DebugAdapterTracker
 		this._runtime.on('stopOnEntry', () => {
+			this.flushViews();
 			this.updateAssemblyViewDecorator();
 			this.sendEvent(new StoppedEvent('entry', VenusDebugSession._threadId));
 		});
 		this._runtime.on('stopOnStep', () => {
+			this.flushViews();
 			this.updateAssemblyViewDecorator();
 			this.sendEvent(new StoppedEvent('step', VenusDebugSession._threadId));
 		});
 		this._runtime.on('stopOnBreakpoint', () => {
+			this.flushViews();
 			this.updateAssemblyViewDecorator();
 			this.sendEvent(new StoppedEvent('breakpoint', VenusDebugSession._threadId));
 		});
 		this._runtime.on('stopOnDataBreakpoint', () => {
+			this.flushViews();
 			this.sendEvent(new StoppedEvent('data breakpoint', VenusDebugSession._threadId));
 		});
 		this._runtime.on('stopOnException', () => {
+			this.flushViews();
 			this.sendEvent(new StoppedEvent('exception', VenusDebugSession._threadId));
 		});
 		this._runtime.on('breakpointValidated', (bp: VenusBreakpoint) => {
@@ -161,6 +185,7 @@ export class VenusDebugSession extends LoggingDebugSession {
 			this.sendEvent(e);
 		});
 		this._runtime.on('end', () => {
+			this.flushViews();
 			this.sendEvent(new TerminatedEvent());
 		});
 	}
@@ -175,6 +200,7 @@ export class VenusDebugSession extends LoggingDebugSession {
 		if (args.supportsProgressReporting) {
 			this._reportProgress = true;
 		}
+		this._supportsInvalidated = args.supportsInvalidatedEvent === true;
 
 		// build and return the capabilities of this debug adapter:
 		response.body = response.body || {};
@@ -209,6 +235,10 @@ export class VenusDebugSession extends LoggingDebugSession {
 		// Doesn't seem to be supported for now
 		// response.body.supportsDisassembleRequest = true;
 
+		// "View Binary Data" on registers and memory edits from VS Code
+		response.body.supportsReadMemoryRequest = true;
+		response.body.supportsWriteMemoryRequest = true;
+
 		this.sendResponse(response);
 
 		// since this debug adapter can accept configuration requests like 'setBreakpoint' at any time,
@@ -229,6 +259,7 @@ export class VenusDebugSession extends LoggingDebugSession {
 	}
 
 	protected async launchRequest(response: DebugProtocol.LaunchResponse, args: LaunchRequestArguments) {
+		VenusDebugSession.current = this;
 
 		venusTerminal.appendText('\n');
 		venusTerminal.appendText(`-------------------------------------------------------------------------------------------\n`);
@@ -251,7 +282,9 @@ export class VenusDebugSession extends LoggingDebugSession {
 			VenusLedMatrixUI.createNewInstance(undefined, new UIState(new LedMatrix(args.ledMatrixSize.x, args.ledMatrixSize.y)));
 		}
 
-		VenusRuntime.registerECallReceiver(this.receiveEcall);
+		this._openedViews.clear();
+		args.openViews?.forEach(view => this._openedViews.add(view));
+		VenusRuntime.registerECallReceiver(this.receiveEcall.bind(this));
 		this.resetViews();
 
 		// wait until configuration has finished (and configurationDoneRequest has been called)
@@ -352,6 +385,7 @@ export class VenusDebugSession extends LoggingDebugSession {
 					variablesReference: 0,
 					indexedVariables: 0,
 					namedVariables: 0,
+					memoryReference: '0x' + (reg.value >>> 0).toString(16).padStart(8, '0'),
 				});
 			});
 		} else if (id === "float") {
@@ -414,16 +448,7 @@ export class VenusDebugSession extends LoggingDebugSession {
 
 	protected setVariableRequest(response: DebugProtocol.SetVariableResponse, args: DebugProtocol.SetVariableArguments, request?: DebugProtocol.Request): void {
 		if (args.name.startsWith("x")) {
-			let format = workspace.getConfiguration('riscv-venus').get('variableFormat');
-			var parsedInt = NaN;
-
-			if (format === "binary") {
-				parsedInt = parseInt(args.value, 2);
-			} else if (format === "ascii") {
-				parsedInt = args.value.charCodeAt(0);
-			} else {
-				parsedInt = parseInt(args.value);
-			}
+			var parsedInt = parseRegister(args.value, String(workspace.getConfiguration('riscv-venus').get('variableFormat')));
 
 			if (Number.isInteger(parsedInt)) {
 				this._runtime.setRegister(parseInt(args.name.replace(new RegExp("\s(.*)", "i"), "").replace("x", "")), parsedInt);
@@ -439,16 +464,7 @@ export class VenusDebugSession extends LoggingDebugSession {
 				response.message = "The specified value for register could not be interpreted as an float";
 			}
 		} else if (args.name.startsWith("m")) {
-			let format = workspace.getConfiguration('riscv-venus').get('variableFormat');
-			var parsedInt = NaN;
-
-			if (format === "binary") {
-				parsedInt = parseInt(args.value, 2);
-			} else if (format === "ascii") {
-				parsedInt = args.value.charCodeAt(0);
-			} else {
-				parsedInt = parseInt(args.value);
-			}
+			var parsedInt = parseRegister(args.value, String(workspace.getConfiguration('riscv-venus').get('variableFormat')));
 
 			if (Number.isInteger(parsedInt)) {
 				let name = args.name.split(/ /)
@@ -464,6 +480,56 @@ export class VenusDebugSession extends LoggingDebugSession {
 		if (response.success) {
 			this.sendEvent(new StoppedEvent('setVariable', VenusDebugSession._threadId));
 		}
+	}
+
+	public sendEvent(event: DebugProtocol.Event): void {
+		if (event.event === 'stopped') { this._stopped = true; }
+		if (event.event === 'terminated') { this._stopped = false; }
+		super.sendEvent(event);
+	}
+
+	protected dispatchRequest(request: DebugProtocol.Request): void {
+		if (['continue', 'next', 'stepIn', 'stepOut', 'stepBack', 'reverseContinue', 'pause'].includes(request.command)) { this._stopped = false; }
+		super.dispatchRequest(request);
+	}
+
+	protected readMemoryRequest(response: DebugProtocol.ReadMemoryResponse, args: DebugProtocol.ReadMemoryArguments): void {
+		const start = memoryAddress(args.memoryReference, args.offset);
+		if (start === undefined || !Number.isInteger(args.count) || args.count < 0) {
+			response.success = false;
+			response.message = `Invalid memory request: ${args.memoryReference}, ${args.count} bytes`;
+		} else {
+			// at most MAX_READ bytes; the client asks again for the rest. Bytes from 0x80000000 up (and below 0) are unreadable
+			const readable = start < 0 ? 0 : Math.max(0, Math.min(args.count, MAX_READ, LIST_END - start));
+			response.body = {
+				address: '0x' + (start >>> 0).toString(16).padStart(8, '0'),
+				data: Buffer.from(readMemory(start, readable)).toString('base64'),
+				unreadableBytes: start < 0 || start + readable >= LIST_END ? args.count - readable : 0,
+			};
+		}
+		this.sendResponse(response);
+	}
+
+	protected writeMemoryRequest(response: DebugProtocol.WriteMemoryResponse, args: DebugProtocol.WriteMemoryArguments): void {
+		const addr = memoryAddress(args.memoryReference, args.offset);
+		const data = Buffer.from(args.data, 'base64');
+		const error = addr === undefined ? `Invalid memory reference: ${args.memoryReference}`
+			: VenusDebugSession.stopped ? writeError(addr, data.length, simulatorSource().segments) : 'Pause the program to edit memory.';
+		if (error) {
+			response.success = false;
+			response.message = error;
+		} else {
+			writeMemory(addr!, data);
+			response.body = { bytesWritten: data.length };
+			MemoryUI.getInstance().refresh();
+			VenusDebugSession.memoryWritten(addr!, data.length);
+		}
+		this.sendResponse(response);
+	}
+
+	/** Tells the client (hex editor) that memory changed outside the program. */
+	public static memoryWritten(addr: number, count: number) {
+		VenusDebugSession.current?.sendEvent(new MemoryEvent('0x' + (addr >>> 0).toString(16).padStart(8, '0'), 0, count));
 	}
 
 	protected continueRequest(response: DebugProtocol.ContinueResponse, args: DebugProtocol.ContinueArguments): void {
@@ -668,6 +734,7 @@ export class VenusDebugSession extends LoggingDebugSession {
 	protected disconnectRequest(response: DebugProtocol.DisconnectResponse, args: DebugProtocol.DisconnectArguments) {
 		
 		this._runtime.stop(); // stops current run => stops execution!
+		this._stopped = false;
 
 		AssemblyView.getInstance().close();		
 		
@@ -676,7 +743,17 @@ export class VenusDebugSession extends LoggingDebugSession {
 		venusTerminal.appendText(`-------------------------------------------------------------------------------------------\n`);		
 		venusTerminal.appendText('\n');		
 		
+		if (VenusDebugSession.current === this) { VenusDebugSession.current = undefined; } // after the appendText calls, they re-create the terminal
+		MemoryUI.getInstance().runStateChanged();
 		this.sendResponse(response);
+	}
+
+	public dispose(): void {
+		if (VenusDebugSession.current === this) { VenusDebugSession.current = undefined; }
+		this._stopped = false;
+		this._configListener.dispose();
+		MemoryUI.getInstance().runStateChanged();
+		super.dispose();
 	}
 
 	//---- helpers
@@ -685,11 +762,27 @@ export class VenusDebugSession extends LoggingDebugSession {
 		return new Source(basename(filePath), this.convertDebuggerPathToClient(filePath), undefined, undefined, 'venus-adapter-data');
 	}
 
+	/** Sends any throttled view updates now, so views are current whenever execution stops. */
+	private flushViews(): void {
+		VenusLedMatrixUI.getInstance().flush();
+		VenusSevenSegBoardUI.getInstance().flush();
+		VenusRobotUI.getInstance().flush();
+	}
+
 	private async resetViews() {
 		VenusLedMatrixUI.getInstance().resetLedMatrix();
 		MemoryUI.getInstance().resetMemory();
 		VenusRobotUI.getInstance().resetLedMatrix();
 		AssemblyView.getInstance().updateDisassemblyView(this._runtime, false);
+	}
+
+	private openOnFirstEcall(view: string) {
+		if (workspace.getConfiguration('riscv-venus').get('openViewsOnEcall') && !this._openedViews.has(view)) {
+			this._openedViews.add(view);
+			if (view === "LED Matrix") {VenusLedMatrixUI.getInstance().show(ViewColumn.Two, true);}
+			else if (view === "Robot") {VenusRobotUI.getInstance().show(ViewColumn.Two, true);}
+			else if (view === "Seven Segment Board") {VenusSevenSegBoardUI.getInstance().show(ViewColumn.Two, true);}
+		}
 	}
 
 	/** Opens the view given in "view". The paremeter view maps to the view launch paramter in package.json
@@ -700,7 +793,7 @@ export class VenusDebugSession extends LoggingDebugSession {
 		if (view === "LED Matrix")
 			{VenusLedMatrixUI.getInstance().show(ViewColumn.Two);}
 		else if (view === "Robot")
-			{VenusRobotUI.getInstance().show(ViewColumn.Two);}
+			{VenusRobotUI.getInstance().show();} // no column: Robot always opened Beside here
 		else if (view === "Seven Segment Board")
 			{VenusSevenSegBoardUI.getInstance().show(ViewColumn.Two);}
 		else if (view === "Assembly")
@@ -719,49 +812,8 @@ export class VenusDebugSession extends LoggingDebugSession {
 	 * @returns The formated value as string
 	 */
 	private getFormatFunction(): (para: number) => string{
-		let format = workspace.getConfiguration('riscv-venus').get('variableFormat');
-		let formatFunction: (para: number) => string;
-		switch (format) {
-			case "hex": {
-				formatFunction = (para: number) => {
-					return "0x" + ((para >>> 0).toString(16).toUpperCase().padStart(8, '0'));
-				};
-				break;
-			}
-			case "binary": {
-				formatFunction = (para: number) => {
-					return ((para >>> 0).toString(2).padStart(32, '0'));
-				};
-				break;
-			}
-			case "decimal": {
-				formatFunction = (para: number) => {
-					return para.toString(10);
-				};
-				break;
-			}
-			case "ascii": {
-				formatFunction = (para: number) => {
-					let binary = (para >>> 0).toString(2).padStart(32, '0');
-					// Split string into
-					let asciiBin = binary.match(/.{8}/g);
-					if (asciiBin != null) {
-						return String.fromCharCode(parseInt(asciiBin[0], 2)) + String.fromCharCode(parseInt(asciiBin[1], 2)) +
-							String.fromCharCode(parseInt(asciiBin[2], 2)) + String.fromCharCode(parseInt(asciiBin[3], 2));
-					}
-					return '';
-				};
-				break;
-			}
-			default: {
-				formatFunction = (para: number) => {
-					return "0x" + (para >>> 0).toString(16);
-				};
-				break;
-			}
-		}
-
-		return formatFunction;
+		const format = String(workspace.getConfiguration('riscv-venus').get('variableFormat'));
+		return (para: number) => formatRegister(para, format);
 	}
 
 	/**
@@ -784,7 +836,8 @@ export class VenusDebugSession extends LoggingDebugSession {
 				};
 				break;
 			}
-			case "decimal": {
+			case "decimal":
+			case "unsigned": {
 				floatFormatFunction = (decimal: any) => {
 					return decimal.toDecimal();
 				};
@@ -820,12 +873,15 @@ export class VenusDebugSession extends LoggingDebugSession {
 		let jsonObj = JSON.parse(jString);
 		let result = {};
 		if ((jsonObj.id >= 0x100) && (jsonObj.id <= 0x101)) {
+			this.openOnFirstEcall("LED Matrix");
 			result = VenusLedMatrixUI.getInstance().ecall(jsonObj.id, jsonObj.params);
 			result["handlerFound"] = true
 		} else if (jsonObj.id === 0x110) {
+			this.openOnFirstEcall("Robot");
 			result = VenusRobotUI.getInstance().ecall(jsonObj.id, jsonObj.params);
 			result["handlerFound"] = true
 		} else if ((jsonObj.id >= 0x120) && (jsonObj.id < 0x123)) {
+			this.openOnFirstEcall("Seven Segment Board");
 			result = VenusSevenSegBoardUI.getInstance().ecall(jsonObj.id, jsonObj.params);
 			result["handlerFound"] = true
 		} else if (jsonObj.id === 0x130) {
@@ -869,8 +925,18 @@ export class VenusDebugSession extends LoggingDebugSession {
 		simSettings.setRegesOnInit = workspace.getConfiguration('riscv-venus').get('setRegesOnInit');
 		simSettings.allowAccessBtnStackHeap = workspace.getConfiguration('riscv-venus').get('allowAccessBtnStackHeap');
 		simSettings.maxSteps = workspace.getConfiguration('riscv-venus').get('maxSteps');
+		simSettings.maxInstructionsPerSecond = workspace.getConfiguration('riscv-venus').get('maxInstructionsPerSecond');
 		simSettings.onlyShowUsedRegs = workspace.getConfiguration('riscv-venus').get('onlyShowUsedRegs');
 
 		return simSettings;
 	}
+}
+
+MemoryUI.sessionStopped = () => VenusDebugSession.stopped;
+MemoryUI.memoryWritten = (addr, count) => VenusDebugSession.memoryWritten(addr, count);
+
+/** Address of a DAP memory reference plus offset, or undefined for an empty or invalid reference. */
+function memoryAddress(reference: string, offset = 0): number | undefined {
+	const addr = reference?.trim() ? Number(reference) + offset : NaN;
+	return Number.isInteger(addr) ? addr : undefined;
 }
