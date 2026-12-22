@@ -34,7 +34,7 @@
 		"compileAll": "grunt buildvenus && npm run webpack",
 		"compile": "tsc -p ./src",
 		"eslint": "eslint ./src/**/*.ts",
-		"pretest": "npm run compile",
+		"pretest": "npm run compile && npm run webpack",
 		"test": "node ./out/test/runTest.js",
 		"package": "vsce package",
 		"publish": "vsce publish",
