@@ -131,6 +131,12 @@
 					"default": -1,
 					"description": "Max number of steps (negative removes limit):"
 				},
+				"riscv-venus.maxInstructionsPerSecond": {
+					"type": "number",
+					"default": 0,
+					"minimum": 0,
+					"description": "Maximum number of instructions executed per second while running. 0 = as fast as possible. 10000 matches the pacing of earlier versions."
+				},
 				"riscv-venus.onlyShowUsedRegs": {
 					"type": "boolean",
 					"default": false,
