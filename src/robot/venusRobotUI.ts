@@ -1,5 +1,6 @@
 import * as vscode from 'vscode'
 import fs from 'fs'
+import { ThrottledUpdate } from '../throttledUpdate';
 
 /**
  * Manages cat coding webview panels
@@ -15,6 +16,7 @@ export class VenusRobotUI {
 	private static _extensionUri: vscode.Uri;
 	private _disposables: vscode.Disposable[] = [];
 	private static _uiState: UIState;
+	private _throttle = new ThrottledUpdate(() => this._update());
 
 
 	public static getInstance(): VenusRobotUI {
@@ -46,10 +48,11 @@ export class VenusRobotUI {
 	}
 
 	public dispose() {
+		this._throttle.dispose();
 		VenusRobotUI.instance = undefined;
 
 		// Clean up our resources
-		this._panel.dispose();
+		this._panel?.dispose();
 
 		while (this._disposables.length) {
 			const x = this._disposables.pop();
@@ -120,7 +123,7 @@ export class VenusRobotUI {
 	}
 
 	private _update() {
-		this._panel?.webview.postMessage({command: "loadState", uiState: VenusRobotUI._uiState})
+		this._panel?.webview.postMessage({command: "loadState", uiState: VenusRobotUI._uiState});
 	}
 
 	private _getHtmlForWebview(webview: vscode.Webview, ) {
@@ -145,15 +148,19 @@ export class VenusRobotUI {
 		let row : number = params.a1;
 		let values : number = params.a2;
 		VenusRobotUI._uiState.getLedMatrix().setLedRow(row, values)
-		if (this._panel?.visible) {
-			this._panel.webview.postMessage({command: "setLedRow", row: row, values: values})
-		}
+		this._throttle.schedule();
 		return {}
+	}
+
+	/** Sends the pending state now. */
+	public flush() {
+		this._throttle.flush();
 	}
 
 	public resetLedMatrix() {
 		VenusRobotUI._uiState.getLedMatrix().resetMatrix()
-		this._update();
+		this._throttle.schedule();
+		this._throttle.flush();
 	}
 }
 
