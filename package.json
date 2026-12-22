@@ -150,6 +150,11 @@
 					"default": true,
 					"description": "Close the Venus Terminal when you edit a RISC-V file while no Venus debug session is running. It opens again on the next start."
 				},
+				"riscv-venus.diagnostics.enabled": {
+					"type": "boolean",
+					"default": true,
+					"description": "Show Venus assembler errors in the editor while you type."
+				},
 				"riscv-venus.onlyShowUsedRegs": {
 					"type": "boolean",
 					"default": false,

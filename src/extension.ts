@@ -19,6 +19,7 @@ import { venusTerminal } from './terminal/venusTerminal';
 import { VenusMenuProvider } from './menu/venusMenu';
 import { AssemblyView } from './assemblyView';
 import { registerCloseTerminalOnEdit } from './terminal/closeOnEdit';
+import { registerVenusDiagnostics } from './diagnostics/venusDiagnostics';
 
 /*
  * The compile time flag 'runMode' controls how the debug adapter is run.
@@ -63,6 +64,7 @@ export function activate(context: vscode.ExtensionContext) {
 	}));
 
 	context.subscriptions.push(registerCloseTerminalOnEdit());
+	context.subscriptions.push(registerVenusDiagnostics());
 
 	context.subscriptions.push(vscode.commands.registerCommand('riscv-venus.debugFile', async () => {
 		// the walkthrough page is the active editor when its button is clicked, so fall back to a visible riscv editor

@@ -20,6 +20,8 @@
 * LED Matrix, Robot and Seven Segment Board share one webview base class and use a Content Security Policy.
 * Views follow the VS Code color theme; switched-off LEDs are visible in dark themes.
 * Install the RISC-V syntax highlighting extension (sunshaoce.RISC-V) together with Venus via extensionPack
+* Diagnostics: report every assembler error and undefined label, not just the first
+* Show Venus assembler errors in the editor while you type (setting riscv-venus.diagnostics.enabled)
 
 ## 1.9.2
 * Normalize all newlines in terminal output (#131)
