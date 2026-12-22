@@ -20,13 +20,39 @@ Alternatively, you can install it via VS Code Quick Open (`CTRL+P`):
 
 ## Getting Started
 
-Open a RISC-V file and click the play button in the editor title to run it. A short tour of the extension is available via "Help: Get Started" > "Get started with RISC-V Venus". Two settings control the automatic behaviour: `riscv-venus.openViewsOnEcall` opens the LED Matrix, Robot and Seven Segment Board views on their first ecall, and `riscv-venus.closeTerminalOnEdit` closes the Venus Terminal when you edit a RISC-V file while no session is running.
+Open a RISC-V file (`.s` or `.S`) and click the play button in the editor title,
+or run "Venus: Run Current File". The program starts in the debugger and stops
+at its first instruction.
 
-You can debug any assembler file you are editing. Syntax highlighting is
-provided by the separate extension
+![Run Button](docs/run.png "Run Button")
+
+A short tour of the extension is available via "Help: Get Started" > "Get
+started with RISC-V Venus".
+
+Syntax highlighting is provided by the separate extension
 [RISC-V](https://open-vsx.org/extension/sunshaoce/RISC-V) by sunshaoce, which is
 installed automatically together with Venus. You can uninstall it; debugging
 works without it.
+
+### Debugging
+
+You can also start debugging with "Run and Debug" to debug the current file:
+
+![Quick Start](docs/quickstart.gif "Quick Start")
+
+You can step through the code and pseudo-operations are expanded automatically.
+The instructions that actually run are shown in an assembly view, which opens
+on its own if you enable it in the settings. Breakpoints are supported too.
+
+While debugging, the status bar shows the register format and a "Memory"
+button that opens the Memory view.
+
+![Status Bar](docs/statusbar.png "Status Bar")
+
+The basic [Venus environmental
+calls](https://github.com/ThaumicMekanism/venus/wiki/Environmental-Calls) are
+supported. Further environment calls for educational toy examples are described
+below.
 
 ### Error checking
 
@@ -43,30 +69,18 @@ with the setting `riscv-venus.diagnostics.enabled`.
 
 ![Error Checking](docs/diagnostics.png "Error Checking")
 
-Just start debugging with "Run and Debug" to debug the current file:
+## UI and launch parameters
 
-![Quick Start](docs/quickstart.gif "Quick Start")
-
-You can step through the code and pseudo-operations are expanded automatically.
-The actually executed instructions are displayed in an assembly view (auto-opens if set in extension-settings).
-Breakpoints are of course also supported.
-
-While debugging, the status bar shows the register format and a "Memory"
-button that opens the Memory view.
-
-![Status Bar](docs/statusbar.png "Status Bar")
-
-The basic [Venus environmental
-calls](https://github.com/ThaumicMekanism/venus/wiki/Environmental-Calls) are
-also supported. Further environment calls are also supported for educational toy
-examples are described in the following.
-
-## UI and launch paramters
-From, the Debugger you can open the "Venus Options". From there you can open settings, views, documentation and more. Also there are commands for all these actions which you can execute with `CTRL+P` and typing "Venus: ..."
+From the debugger you can open the "Venus Options". From there you can open
+settings, views, documentation and more. All these actions are also commands:
+press `CTRL+P` and type "Venus: ...".
 
 ![Venus Options](docs/VenusOptions.gif "Venus Options")
 
-There is also Support for the VSCode-Inherent [launch.json](https://go.microsoft.com/fwlink/?linkid=830387). There are pre-made configs availale which you can access by typing "Venus...". Alternitavely a full launch.json currently looks like this.
+The extension also supports VS Code's
+[launch.json](https://go.microsoft.com/fwlink/?linkid=830387). Pre-made
+configurations are available when you type "Venus...". A full launch.json looks
+like this:
 ```
 {
     // Use IntelliSense to learn about possible attributes.
@@ -96,6 +110,21 @@ There is also Support for the VSCode-Inherent [launch.json](https://go.microsoft
 ```
 
 ![Venus Launch](docs/VenusLaunch.gif "Venus Launch")
+
+### Settings
+
+Besides the simulator options (aligned addressing, mutable text, register
+initialisation and more), these settings control the extension:
+
+- `riscv-venus.maxInstructionsPerSecond`: programs run as fast as possible by
+  default; set a limit to slow them down, for example to watch the views.
+- `riscv-venus.openViewsOnEcall`: opens the LED Matrix, Robot and Seven Segment
+  Board views on their first ecall.
+- `riscv-venus.closeTerminalOnEdit`: closes the Venus Terminal when you edit a
+  RISC-V file while no program runs.
+- `riscv-venus.diagnostics.enabled`: turns error checking on or off.
+- `riscv-venus.memoryView.layout`: `new` or `classic` Memory view.
+- `riscv-venus.variableFormat`: the register format (Hex, Dec, UDec, Bin, ASCII).
 
 ## Memory view
 
@@ -194,7 +223,8 @@ For example to set all pixels to red:
 You can open the board view by pressing `CTRL+P` and then select/enter "Venus:
 Open LED Matrix".
 
-Alternatively, you can have it open automatically by adding
+It also opens on its first ecall (setting `riscv-venus.openViewsOnEcall`), or
+you can have it open at the start by adding
 [`.vscode/launch.json`](https://github.com/hm-riscv/vscode-riscv-venus/blob/master/examples/ledmatrix/.vscode/launch.json) in your project:
 
     {
@@ -230,12 +260,13 @@ Update a single row:
 - `a2` contains the LEDs on/off (1/0) status in bits 15-0 where bit 15 is the
    leftmost LED
 
-### Using the LED matrix view
+### Using the robot view
 
-You can open the board view by pressing `CTRL+P` and then select/enter "Venus:
-Open LED Matrix".
+You can open the robot view by pressing `CTRL+P` and then select/enter "Venus:
+Open Robot UI".
 
-Alternatively, you can have it open automatically by adding
+It also opens on its first ecall (setting `riscv-venus.openViewsOnEcall`), or
+you can have it open at the start by adding
 [`.vscode/launch.json`](https://github.com/hm-riscv/vscode-riscv-venus/blob/master/examples/robot/.vscode/launch.json) in your project:
 
     {
@@ -314,7 +345,7 @@ The following code lets the LEDs blink alternating:
 
 This reads whether the push buttons have been pressed. Once the push buttons are
 pressed they will visually be highlighted as the environment will buffer this
-press. The ecall whether the two buttons were pressed in the lowest two bits of
+press. The ecall returns whether the two buttons were pressed in the lowest two bits of
 `a0` and resets the buffers.
 
 The following code reads whether buttons have been pressed and set the LEDs
@@ -333,7 +364,8 @@ accordingly.
 You can open the board view by pressing `CTRL+P` and then select/enter "Venus:
 Open Seven Segment Board UI".
 
-Alternatively, you can have it open automatically by adding
+It also opens on its first ecall (setting `riscv-venus.openViewsOnEcall`), or
+you can have it open at the start by adding
 [`.vscode/launch.json`](https://github.com/hm-riscv/vscode-riscv-venus/blob/master/examples/sevensegboard/.vscode/launch.json) in your project:
 
     {
@@ -353,9 +385,12 @@ Alternatively, you can have it open automatically by adding
 You can find an example [here](https://github.com/hm-riscv/vscode-riscv-venus/blob/master/examples/sevensegboard/).
 
 ### Terminal: Ecall `0x130` and `0x131`
-There is a Terminal which supports the standard Venus Ecalls for printing integers and strings and error output. In addition also Input is supported (currently only via polling until Interrupts are supported).
+The Venus Terminal supports the standard Venus ecalls for printing integers,
+strings and error output. Input is supported too, currently only by polling.
 
-To activate Input the Ecall 0x130 must be called. After that you can ecall 0x131 to read the input. After sending your input with enter in the console, internally the input is buffered and can be read one by one with calling 0x131. There are 3 states when calling 0x131(read Input):
+To activate input, call ecall `0x130`. After that, ecall `0x131` reads the
+input: what you type and send with Enter is buffered and read one character at
+a time. Ecall `0x131` returns one of three states:
 - a0 == 0x00000001: Still waiting for input.
 - a0 == 0x00000000: All Input has been read. Buffer is empty.
 - a0 == 0x00000002: Input has been detected and one character has been read. a1 == input in UTF-16 code.
