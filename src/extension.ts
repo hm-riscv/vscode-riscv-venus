@@ -44,7 +44,8 @@ export function activate(context: vscode.ExtensionContext) {
 		const result = await vscode.window.showQuickPick(['hex', 'decimal', 'ascii', 'binary'], {
 			placeHolder: "hex, decimal, ascii, or binary",
 		});
-		await vscode.workspace.getConfiguration('riscv-venus').update('variableFormat', result, false)
+		if (result === undefined) { return; }
+		await vscode.workspace.getConfiguration('riscv-venus').update('variableFormat', result, vscode.workspace.workspaceFolders?.length ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global)
 		return vscode.window.showInformationMessage(`Changed Variable Format to ${result}`)
 	}));
 
@@ -67,13 +68,6 @@ export function activate(context: vscode.ExtensionContext) {
 	context.subscriptions.push(vscode.commands.registerCommand('riscv-venus.openSettings', async config => {
 		vscode.commands.executeCommand('workbench.action.openSettings', 'riscv-venus');
 	}));
-
-	context.subscriptions.push(vscode.commands.registerCommand('riscv-venus.activate', () => {
-		// The code you place here will be executed every time your command is executed
-
-		// Display a message box to the user
-		vscode.window.showInformationMessage('riscv-venus extension activated');
-	  }));
 
 	context.subscriptions.push(vscode.commands.registerCommand('riscv-venus.openMemory', async config => {
 		MemoryUI.getInstance().show();

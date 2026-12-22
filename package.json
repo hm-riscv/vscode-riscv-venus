@@ -85,9 +85,8 @@
 	"activationEvents": [
 		"onDebug",
 		"onCommand:extension.riscv-venus.getProgramName",
-		"onCommand:riscv-venus.activate",
 		"onLanguage:riscv",
-		"workspaceContains:**/*.{s, S}"
+		"workspaceContains:**/*.{s,S}"
 	],
 	"contributes": {
 		"configuration": {
@@ -142,15 +141,8 @@
 		"commands": [
 			{
 				"command": "riscv-venus.openAssembly",
-				"title": "Venus: Open Assembly",
-				"icon": {
-					"light": "images/light/three-bars.svg",
-					"dark": "images/dark/three-bars.svg"
-				}
-			},
-			{
-				"command": "riscv-venus.activate",
-				"title": "Venus: Activate Extension",
+				"category": "Venus",
+				"title": "Open Assembly",
 				"icon": {
 					"light": "images/light/three-bars.svg",
 					"dark": "images/dark/three-bars.svg"
@@ -158,7 +150,8 @@
 			},
 			{
 				"command": "riscv-venus.openSettings",
-				"title": "Venus: Open Settings",
+				"category": "Venus",
+				"title": "Open Settings",
 				"icon": {
 					"light": "images/light/three-bars.svg",
 					"dark": "images/dark/three-bars.svg"
@@ -166,7 +159,8 @@
 			},
 			{
 				"command": "riscv-venus.setVariableFormat",
-				"title": "Venus: Set Variable Format",
+				"category": "Venus",
+				"title": "Set Variable Format",
 				"icon": {
 					"light": "images/light/three-bars.svg",
 					"dark": "images/dark/three-bars.svg"
@@ -174,7 +168,8 @@
 			},
 			{
 				"command": "riscv-venus.openLedMatrixUI",
-				"title": "Venus: Open LED Matrix",
+				"category": "Venus",
+				"title": "Open LED Matrix",
 				"icon": {
 					"light": "images/light/three-bars.svg",
 					"dark": "images/dark/three-bars.svg"
@@ -182,7 +177,8 @@
 			},
 			{
 				"command": "riscv-venus.openRobotUI",
-				"title": "Venus: Open Robot UI",
+				"category": "Venus",
+				"title": "Open Robot UI",
 				"icon": {
 					"light": "images/light/three-bars.svg",
 					"dark": "images/dark/three-bars.svg"
@@ -190,7 +186,8 @@
 			},
 			{
 				"command": "riscv-venus.openSevenSegBoardUI",
-				"title": "Venus: Open Seven Segment Board UI",
+				"category": "Venus",
+				"title": "Open Seven Segment Board UI",
 				"icon": {
 					"light": "images/light/three-bars.svg",
 					"dark": "images/dark/three-bars.svg"
@@ -198,7 +195,8 @@
 			},
 			{
 				"command": "riscv-venus.openMemory",
-				"title": "Venus: Open Memory",
+				"category": "Venus",
+				"title": "Open Memory",
 				"icon": {
 					"light": "images/light/three-bars.svg",
 					"dark": "images/dark/three-bars.svg"
@@ -206,7 +204,8 @@
 			},
 			{
 				"command": "riscv-venus.openTerminal",
-				"title": "Venus: Open Terminal",
+				"category": "Venus",
+				"title": "Open Terminal",
 				"icon": {
 					"light": "images/light/three-bars.svg",
 					"dark": "images/dark/three-bars.svg"
@@ -214,7 +213,8 @@
 			},
 			{
 				"command": "riscv-venus.openDocumentation",
-				"title": "Venus: Open Documentation",
+				"category": "Venus",
+				"title": "Open Documentation",
 				"icon": {
 					"light": "images/light/three-bars.svg",
 					"dark": "images/dark/three-bars.svg"
@@ -227,14 +227,6 @@
 					"when": "venus:showOptionsMenu",
 					"id": "riscv-venus.venusMenu",
 					"name": "Venus Options"
-				}
-			]
-		},
-		"menus": {
-			"view/title": [
-				{
-					"command": "riscv-venus.openAssembly",
-					"when": "view == venusAssembly"
 				}
 			]
 		},
