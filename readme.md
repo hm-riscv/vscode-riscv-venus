@@ -20,9 +20,28 @@ Alternatively, you can install it via VS Code Quick Open (`CTRL+P`):
 
 ## Getting Started
 
-You can debug any assembler file you are editing. We recommend using the [RISC-V
-Support](https://marketplace.visualstudio.com/items?itemName=zhwu95.riscv)
-extension for syntax highlighting.
+Open a RISC-V file and click the play button in the editor title to run it. A short tour of the extension is available via "Help: Get Started" > "Get started with RISC-V Venus". Two settings control the automatic behaviour: `riscv-venus.openViewsOnEcall` opens the LED Matrix, Robot and Seven Segment Board views on their first ecall, and `riscv-venus.closeTerminalOnEdit` closes the Venus Terminal when you edit a RISC-V file while no session is running.
+
+You can debug any assembler file you are editing. Syntax highlighting is
+provided by the separate extension
+[RISC-V](https://open-vsx.org/extension/sunshaoce/RISC-V) by sunshaoce, which is
+installed automatically together with Venus. You can uninstall it; debugging
+works without it.
+
+### Error checking
+
+While you type, Venus assembles the open RISC-V file and marks assembler errors
+in the editor and in the Problems view: unknown instructions, wrong operands,
+invalid registers, immediates out of range and undefined labels, including the
+targets of `jal` and `la`. Instructions outside RV32IM (floating point,
+compressed, atomic, RV64-only, CSR and privileged instructions) are marked as
+"Not supported by Venus (RV32IM)". Files that use `.import` skip
+the label check, since their labels may come from other files. No checks run
+while a Venus debug session is active; they run again when it ends. Files with
+more than 5000 lines are checked only when opened or saved. Turn the checks off
+with the setting `riscv-venus.diagnostics.enabled`.
+
+![Error Checking](docs/diagnostics.png "Error Checking")
 
 Just start debugging with "Run and Debug" to debug the current file:
 

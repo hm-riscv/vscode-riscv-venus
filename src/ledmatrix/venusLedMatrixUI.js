@@ -1,5 +1,10 @@
+/** @param {number} color 24-bit RGB from the program; 0 means off */
+function ledFill(color) {
+	return color === 0 ? LedMatrix.offColor : '#' + color.toString(16).padStart(6, '0');
+}
+
 class LedMatrix {
-	static offColor  = `rgb(0, 0, 0)`;
+	static offColor  = `#2b2b2b`;
 	/**
 	 *
 	 * @param {number} xCount x amount of leds
@@ -17,6 +22,7 @@ class LedMatrix {
 		this.lineWidth = lineWidth;
 		this.svg = svg;
 		this.led = [];
+		this.colors = [];
 		this.createMatrix();
 	}
 
@@ -29,6 +35,7 @@ class LedMatrix {
 
 		for (let x = 0; x < this.xCount; x++) {
 			this.led[x] = [];
+			this.colors[x] = [];
 			for (let y = 0; y < this.yCount; y++) {
 				var led = document.createElementNS("http://www.w3.org/2000/svg", "circle");
 				this.led[x][y] = led;
@@ -36,6 +43,7 @@ class LedMatrix {
 				led.setAttribute("cy", stepWidth*y + stepWidth);
 				led.setAttribute("r", this.size);
 				led.setAttribute("fill", LedMatrix.offColor);
+				this.colors[x][y] = LedMatrix.offColor;
 				this.svg.appendChild(led);
 			}
 		}
@@ -75,7 +83,7 @@ class LedMatrix {
 		for (let x = 0; x < this.xCount; x++) {
 			for (let y = 0; y < this.yCount; y++) {
 				let color = ledState[x + y * this.xCount];
-				this.setLed(x, y, `rgb(${color.red}, ${color.green}, ${color.blue})`);
+				this.setLed(x, y, ledFill(color));
 			}
 		}
 	}
@@ -83,12 +91,16 @@ class LedMatrix {
 	 *
 	 * @param {number} x
 	 * @param {number} y
-	 * @param {Color} color rgb string: rgb(155, 255, 0)
+	 * @param {string} color CSS color, e.g. #9bff00
 	 */
 	setLed(x, y, color) {
 		if (x >= this.xCount || y >= this.yCount) {
 			return;
 		}
+		if (this.colors[x][y] === color) {
+			return;
+		}
+		this.colors[x][y] = color;
 		this.led[x][y].setAttribute("fill", color);
 	}
 }
@@ -116,9 +128,6 @@ window.addEventListener('message', event => {
 		case 'loadState':
 			let state = message.uiState;
 			ledMatrix.drawFromState(state);
-			break;
-		case 'setLed':
-			ledMatrix.setLed(message.x, message.y, `rgb(${message.color.red}, ${message.color.green}, ${message.color.blue})`);
 			break;
 	}
 });

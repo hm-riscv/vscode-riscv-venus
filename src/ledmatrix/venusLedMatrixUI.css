@@ -1,0 +1,20 @@
+body {
+	background-color: var(--vscode-editor-background);
+	color: var(--vscode-editor-foreground);
+	font-family: var(--vscode-font-family);
+	font-size: var(--vscode-font-size);
+}
+
+input[type="range"] {
+	accent-color: var(--vscode-button-background);
+}
+
+input[type="range"]:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+}
+
+/* switched-off LEDs: dark grey (set in JS) plus a theme-coloured rim */
+#led_div svg circle {
+	stroke: var(--vscode-input-border, var(--vscode-panel-border, #808080));
+	stroke-width: 0.2;
+}

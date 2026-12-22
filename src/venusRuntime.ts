@@ -25,12 +25,32 @@ export interface Register {
 	value: number;
 }
 
+/** Time one run slice may block the event loop. */
+export const SLICE_BUDGET_MS = 8;
+/** Pause between slices when maxInstructionsPerSecond is set. */
+export const LIMITED_PAUSE_MS = 10;
+const CLOCK_CHECK_INTERVAL = 64;
+
+/** Instructions per slice for an instructions-per-second limit (<= 0: unlimited). */
+export function instructionsPerSlice(limit: number): number {
+	return limit <= 0 ? Infinity : Math.max(1, Math.round(limit / 100));
+}
+
+/** Whether a run slice ends: limited mode counts instructions only, unlimited mode uses the time budget. */
+export function sliceShouldStop(executed: number, elapsedMs: number, limit: number): boolean {
+	if (limit > 0) {
+		return executed >= instructionsPerSlice(limit);
+	}
+	return executed % CLOCK_CHECK_INTERVAL === 0 && elapsedMs >= SLICE_BUDGET_MS;
+}
+
 export class VenusSettings {
 	alignedAddress: boolean | undefined;
     mutableText: boolean | undefined;
     ecallOnlyExit: boolean | undefined;
     setRegesOnInit: boolean | undefined;
     maxSteps: number | undefined;
+    maxInstructionsPerSecond: number | undefined;
     allowAccessBtnStackHeap: boolean | undefined;
 	onlyShowUsedRegs: boolean | undefined;
 }
@@ -92,6 +112,7 @@ export class VenusRuntime extends EventEmitter {
 	}
 
 	private _stopAtBreakpoint = true;
+	private _maxInstructionsPerSecond = 0;
 
 	private sourceLineToPc: Map<string, number[]> = new Map<string, number[]>();
 	private pcToAssemblyLine: Map<number, AssemblyLine> = new Map<number, AssemblyLine>();
@@ -146,6 +167,9 @@ export class VenusRuntime extends EventEmitter {
 		}
 		if (settings.maxSteps !== undefined) {
 			simulator.driver.simSettings.maxSteps = settings.maxSteps;
+		}
+		if (settings.maxInstructionsPerSecond !== undefined) {
+			this._maxInstructionsPerSecond = settings.maxInstructionsPerSecond;
 		}
 		if (settings.allowAccessBtnStackHeap !== undefined) {
 			simulator.driver.simSettings.allowAccessBtnStackHeap = settings.allowAccessBtnStackHeap;
@@ -426,8 +450,10 @@ export class VenusRuntime extends EventEmitter {
 	// The run operation is split into multiple functions because we can't block the Javascript event loop
 	// If we block the event loop the simulator can't respond
 
-	static readonly _timeoutTime = 10;
-	static readonly _timeoutCycles = 100;
+	/** Delay before the next slice: 0 when unlimited, a pause when throttled. */
+	private get sliceDelay(): number {
+		return this._maxInstructionsPerSecond > 0 ? LIMITED_PAUSE_MS : 0;
+	}
 
 	/** This starts a long running code sequence, for example when clickling continue in the UI */
 	public initiateRun(escapeCondition: EscapeCondidtion) {
@@ -438,20 +464,20 @@ export class VenusRuntime extends EventEmitter {
 				switch (escapeCondition) {
 					case EscapeCondidtion.continue:
 						this.runStep(); // walk past breakpoint
-                		simulator.driver.timer = setTimeout(this.runStart.bind(this), VenusRuntime._timeoutTime, EscapeCondidtion.continue);
+                		simulator.driver.timer = setTimeout(this.runStart.bind(this), this.sliceDelay, EscapeCondidtion.continue);
 						break;
 					case EscapeCondidtion.stepOver:
 						let desiredStackDepth = this._functionStack.length; // Need to set desired stack depth before stepping. Stack size can change when stepping
 						this.runStep(); // walk past breakpoint
-						simulator.driver.timer = setTimeout(this.runStart.bind(this), VenusRuntime._timeoutTime, EscapeCondidtion.stepOver, desiredStackDepth);
+						simulator.driver.timer = setTimeout(this.runStart.bind(this), this.sliceDelay, EscapeCondidtion.stepOver, desiredStackDepth);
 						break;
 					case EscapeCondidtion.stepOut:
 						let desStackDepth = this._functionStack.length - 1; // Need to set desired stack depth before stepping. Stack size can change when stepping
 						this.runStep(); // walk past breakpoint
 						if (desStackDepth <= 0) { // If we are in the main function we can't step out, we run with continue. TODO: Evaluate if this is the wanted behaviour
-							simulator.driver.timer = setTimeout(this.runStart.bind(this), VenusRuntime._timeoutTime, EscapeCondidtion.continue);
+							simulator.driver.timer = setTimeout(this.runStart.bind(this), this.sliceDelay, EscapeCondidtion.continue);
 						} else {
-							simulator.driver.timer = setTimeout(this.runStart.bind(this), VenusRuntime._timeoutTime, EscapeCondidtion.stepOut, desStackDepth);
+							simulator.driver.timer = setTimeout(this.runStart.bind(this), this.sliceDelay, EscapeCondidtion.stepOut, desStackDepth);
 						}
 						break;
 				}
@@ -466,7 +492,9 @@ export class VenusRuntime extends EventEmitter {
 	private runStart(escapeCondition: EscapeCondidtion, wantedStackDepth?: number) {
         try {
             var cycles = 0;
-            while (cycles < VenusRuntime._timeoutCycles) {
+            const limit = this._maxInstructionsPerSecond;
+            const sliceStart = performance.now();
+            while (true) {
                 switch (escapeCondition) {
 					case EscapeCondidtion.continue:
 						if (simulator.driver.sim.isDone() || (simulator.driver.sim.atBreakpoint() && this._stopAtBreakpoint)) {
@@ -494,9 +522,13 @@ export class VenusRuntime extends EventEmitter {
                 simulator.driver.handleNotExitOver();
                 this.runStep();
                 cycles++;
+                // Unlimited mode reads the clock only every CLOCK_CHECK_INTERVAL steps; limited mode ignores it.
+                if (limit > 0 ? sliceShouldStop(cycles, 0, limit) : cycles % CLOCK_CHECK_INTERVAL === 0 && sliceShouldStop(cycles, performance.now() - sliceStart, limit)) {
+                    break;
+                }
             }
 
-            simulator.driver.timer = setTimeout(this.runStart.bind(this), VenusRuntime._timeoutTime, escapeCondition, wantedStackDepth);
+            simulator.driver.timer = setTimeout(this.runStart.bind(this), this.sliceDelay, escapeCondition, wantedStackDepth);
         } catch (e) {
             this.runEnd();
             simulator.driver.handleError("RunStart", e);
@@ -525,19 +557,26 @@ export class VenusRuntime extends EventEmitter {
 		this.updateStack();
 	}
 
+	private static readonly callRegex = /jalr?\sx1/;
+
 	private updateStack() {
-		const jumpRegex = new RegExp("jalr?\\sx1");
-
-		let instInfo = simulator.driver.getCurrentInstruction();
-
-		var assemblyLine: AssemblyLine = {pc: instInfo.pc, mCode: instInfo.mcode, basicCode: instInfo.basicCode, assemblyViewLine: 0, sourceLine: 0, sourcePath: "unkown"};
+		const jumpRegex = VenusRuntime.callRegex;
 
 		let pc = simulator.driver.sim.getPC();
 		let instruction = this.pcToAssemblyLine.get(pc);
-		if (instruction) {
-			assemblyLine.assemblyViewLine = instruction.assemblyViewLine;
-			assemblyLine.sourceLine = instruction.sourceLine;
-			assemblyLine.sourcePath = instruction.sourcePath;
+
+		// Disassembling every executed instruction is slow; the table holds the same text, unless the text segment is mutable.
+		var assemblyLine: AssemblyLine;
+		if (instruction && !simulator.driver.simSettings.mutableText) {
+			assemblyLine = {pc: pc, mCode: instruction.mCode, basicCode: instruction.basicCode, assemblyViewLine: instruction.assemblyViewLine, sourceLine: instruction.sourceLine, sourcePath: instruction.sourcePath};
+		} else {
+			let instInfo = simulator.driver.getCurrentInstruction();
+			assemblyLine = {pc: instInfo.pc, mCode: instInfo.mcode, basicCode: instInfo.basicCode, assemblyViewLine: 0, sourceLine: 0, sourcePath: "unkown"};
+			if (instruction) {
+				assemblyLine.assemblyViewLine = instruction.assemblyViewLine;
+				assemblyLine.sourceLine = instruction.sourceLine;
+				assemblyLine.sourcePath = instruction.sourcePath;
+			}
 		}
 		const lineadditive = 0;
 
