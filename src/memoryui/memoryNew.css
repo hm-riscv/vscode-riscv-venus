@@ -1,0 +1,257 @@
+html, body {
+	height: 100%;
+	margin: 0;
+}
+
+body {
+	display: flex;
+	flex-direction: column;
+	padding: 8px 12px 0;
+	box-sizing: border-box;
+	background-color: var(--vscode-editor-background);
+	color: var(--vscode-editor-foreground);
+	font-family: var(--vscode-font-family);
+	font-size: var(--vscode-font-size);
+	--seg-text: var(--vscode-charts-blue);
+	--seg-data: var(--vscode-charts-green);
+	--seg-heap: var(--vscode-charts-orange);
+	--seg-stack: var(--vscode-charts-purple);
+}
+
+.controls {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+}
+
+input[type="text"] {
+	background: var(--vscode-input-background);
+	color: var(--vscode-input-foreground);
+	border: 1px solid var(--vscode-input-border, transparent);
+	padding: 3px 6px;
+	font-family: var(--vscode-editor-font-family);
+	min-width: 14em;
+}
+
+input[type="text"]:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+input.invalid { border-color: var(--vscode-inputValidation-errorBorder); }
+
+.error {
+	color: var(--vscode-errorForeground);
+	min-height: 1.4em;
+	font-size: 0.9em;
+}
+
+/* buttons: unpressed in the secondary colours, pressed in the primary ones; in high contrast themes, where both
+   backgrounds are unset, the border colour and the weight tell them apart */
+.controls button {
+	background: var(--vscode-button-secondaryBackground, transparent);
+	color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+	border: 1px solid var(--vscode-contrastBorder, var(--vscode-button-secondaryBackground, transparent));
+	padding: 3px 10px;
+	font: inherit;
+	line-height: 1.4;
+	cursor: pointer;
+	border-radius: 2px;
+}
+
+.controls button:hover { background: var(--vscode-button-secondaryHoverBackground, transparent); }
+button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
+
+.controls button[aria-pressed="true"] {
+	background: var(--vscode-button-background, transparent);
+	color: var(--vscode-button-foreground, var(--vscode-foreground));
+	border-color: var(--vscode-contrastActiveBorder, var(--vscode-button-background, transparent));
+	font-weight: 600;
+}
+
+.controls button[aria-pressed="true"]:hover { background: var(--vscode-button-hoverBackground, transparent); }
+body.vscode-high-contrast .controls button[aria-pressed="true"] { box-shadow: inset 0 -3px 0 var(--vscode-contrastActiveBorder); }
+
+/* one bar: the buttons share their borders */
+.segmented { display: inline-flex; }
+.segmented button { border-radius: 0; }
+.segmented button + button { margin-left: -1px; }
+.segmented button:first-child { border-radius: 2px 0 0 2px; }
+.segmented button:last-child { border-radius: 0 2px 2px 0; }
+.segmented button[aria-pressed="true"] { position: relative; }
+
+/* the toggles show their state as a check mark too */
+.toggle::before {
+	content: "";
+	display: inline-block;
+	width: 0.7em;
+	height: 0.7em;
+	margin-right: 6px;
+	border: 1px solid currentColor;
+	border-radius: 2px;
+	vertical-align: -0.05em;
+	opacity: 0.7;
+}
+
+.toggle[aria-pressed="true"]::before {
+	content: "\2713";
+	line-height: 0.7em;
+	font-size: 1em;
+	text-align: center;
+	opacity: 1;
+}
+
+#layout { margin-left: auto; }
+
+#table-wrap {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	/* row offsets are measured from here */
+	position: relative;
+}
+
+table {
+	width: 100%;
+	table-layout: fixed;
+	border-collapse: separate;
+	border-spacing: 0;
+	font-family: var(--vscode-editor-font-family);
+	font-size: var(--vscode-editor-font-size);
+	font-variant-numeric: tabular-nums;
+	line-height: 1.5;
+}
+
+th, td {
+	padding: 0 8px;
+	text-align: left;
+	white-space: nowrap;
+}
+
+/* content widths in characters of the editor font (lengths set by the script; the padding comes on top); ASCII takes the rest (a disassembly spans Value and ASCII) */
+th.col-address { width: calc(10ch + 44px); }
+th.col-label { width: calc(var(--label) * 1ch); }
+th.col-bytes { width: calc(var(--bytes) * 1ch); }
+th.col-value { width: calc(var(--value) * 1ch); }
+td { overflow: hidden; text-overflow: ellipsis; }
+td.addr { text-overflow: clip; }
+
+th {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	background: var(--vscode-editor-background);
+	color: var(--vscode-descriptionForeground);
+	font-weight: normal;
+	border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+/* the stripe colour comes from the row's segment; headings carry it too */
+.seg-text { --seg: var(--seg-text); }
+.seg-data { --seg: var(--seg-data); }
+.seg-heap { --seg: var(--seg-heap); }
+.seg-stack { --seg: var(--seg-stack); }
+.seg-free { --seg: var(--vscode-panel-border); }
+tr.seg td:first-child, tr.heading td, tr.gap td { border-left: 4px solid var(--seg); }
+
+tr.heading td {
+	padding-top: 8px;
+	padding-bottom: 2px;
+	color: var(--vscode-editor-foreground);
+	font-family: var(--vscode-font-family);
+	font-weight: 600;
+}
+
+tr.gap td { color: var(--vscode-descriptionForeground); }
+
+tr.gap button {
+	background: none;
+	border: none;
+	padding: 0;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+	text-align: left;
+}
+
+tr.gap .action {
+	margin-left: 4px;
+	color: var(--vscode-textLink-foreground);
+}
+
+tr.gap button:hover .action { text-decoration: underline; }
+
+/* folds an opened gap again, at the right edge of its first row */
+button.hide {
+	float: right;
+	margin-left: 12px;
+	padding: 0 6px;
+	background: none;
+	border: 1px solid var(--vscode-panel-border);
+	border-radius: 2px;
+	color: var(--vscode-textLink-foreground);
+	font-family: var(--vscode-font-family);
+	font-size: 0.85em;
+	line-height: 1.5;
+	cursor: pointer;
+}
+
+button.hide:hover { background: var(--vscode-toolbar-hoverBackground); }
+
+tr.note td {
+	padding-top: 6px;
+	color: var(--vscode-descriptionForeground);
+	font-family: var(--vscode-font-family);
+}
+
+tr.changed { background: var(--vscode-editor-findMatchHighlightBackground); }
+/* high contrast themes set no highlight background */
+body.vscode-high-contrast tr.changed { outline: 1px dashed var(--vscode-contrastActiveBorder); outline-offset: -1px; }
+
+@keyframes flash {
+	from { background: var(--vscode-editor-findMatchBackground); }
+}
+
+tr.flash { animation: flash 1.2s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+	tr.flash { animation: none; outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+}
+
+.addr { color: var(--vscode-debugTokenExpression-name); }
+.label { color: var(--vscode-symbolIcon-functionForeground); }
+.disasm { color: var(--vscode-debugTokenExpression-value); }
+.value { color: var(--vscode-debugTokenExpression-string); }
+.ascii { color: var(--vscode-debugTokenExpression-string); }
+/* numbers line up on the right, digits of equal width */
+th.col-value, td.value { text-align: right; font-variant-numeric: tabular-nums; }
+.zero { color: var(--vscode-disabledForeground); }
+
+.sp {
+	display: inline-block;
+	margin-left: 6px;
+	padding: 0 5px;
+	border-radius: 3px;
+	background: var(--vscode-badge-background);
+	color: var(--vscode-badge-foreground);
+	border: 1px solid var(--vscode-contrastBorder, transparent);
+	font-family: var(--vscode-font-family);
+	font-size: 0.8em;
+	line-height: 1.4;
+}
+
+#empty { color: var(--vscode-descriptionForeground); }
+
+/* the cell editor: themed like the address field, inside the cell's box, so the row keeps its height and width */
+td input.edit {
+	box-sizing: border-box;
+	width: calc(100% + 8px);
+	min-width: 0;
+	height: 1.5em;
+	margin: 0 -4px;
+	padding: 0 3px;
+	font: inherit;
+	line-height: inherit;
+	vertical-align: top;
+}
+
+td.value input.edit { text-align: right; }
+/* the focus outline would hide the red border */
+td input.edit.invalid { outline-color: var(--vscode-inputValidation-errorBorder); }

@@ -20,9 +20,13 @@ Alternatively, you can install it via VS Code Quick Open (`CTRL+P`):
 
 ## Getting Started
 
-You can debug any assembler file you are editing. We recommend using the [RISC-V
-Support](https://marketplace.visualstudio.com/items?itemName=zhwu95.riscv)
-extension for syntax highlighting.
+Open a RISC-V file and click the play button in the editor title to run it. A short tour of the extension is available via "Help: Get Started" > "Get started with RISC-V Venus". Two settings control the automatic behaviour: `riscv-venus.openViewsOnEcall` opens the LED Matrix, Robot and Seven Segment Board views on their first ecall, and `riscv-venus.closeTerminalOnEdit` closes the Venus Terminal when you edit a RISC-V file while no session is running.
+
+You can debug any assembler file you are editing. Syntax highlighting is
+provided by the separate extension
+[RISC-V](https://open-vsx.org/extension/sunshaoce/RISC-V) by sunshaoce, which is
+installed automatically together with Venus. You can uninstall it; debugging
+works without it.
 
 Just start debugging with "Run and Debug" to debug the current file:
 
@@ -31,6 +35,11 @@ Just start debugging with "Run and Debug" to debug the current file:
 You can step through the code and pseudo-operations are expanded automatically.
 The actually executed instructions are displayed in an assembly view (auto-opens if set in extension-settings).
 Breakpoints are of course also supported.
+
+While debugging, the status bar shows the register format and a "Memory"
+button that opens the Memory view.
+
+![Status Bar](docs/statusbar.png "Status Bar")
 
 The basic [Venus environmental
 calls](https://github.com/ThaumicMekanism/venus/wiki/Environmental-Calls) are
@@ -73,27 +82,64 @@ There is also Support for the VSCode-Inherent [launch.json](https://go.microsoft
 
 ![Venus Launch](docs/VenusLaunch.gif "Venus Launch")
 
-### View memory
+## Memory view
 
 You can view the memory contents by opening the memory view with `CTRL+P` and
-"Venus: Open Memory".
+"Venus: Open Memory", or with the "Memory" button in the status bar while
+debugging.
 
-![Memory View](docs/memory.gif "Memory View")
+![Memory View](docs/memory.png "Memory View")
 
-You can select which segment to view and scroll through the memory words (as in
-the online Venus version).
+The Memory view lists the memory from high addresses at the top down to 0x0:
+stack, heap, data and text, each under its own heading. Every row shows the
+address, the bytes in memory order, their value as an unsigned number, and an
+ASCII column like `hexdump -C` (the instruction replaces both in the text
+segment). The row containing `sp` carries an `sp` tag; words changed since the
+last stop are highlighted. Runs of free or zero memory fold into one row. A run
+of fewer than 100 bytes shows its rows when you click "show"; "hide" on its
+first row folds it again.
 
-### Accessing registers
+Type an address and press Enter to jump there: hex (`0x10000000`), decimal, a
+register (`sp`, `a0`, `x2`), a label (`msg`), each optionally with `+` or `-` a
+number (`sp+8`, `msg-4`). The target row scrolls to the middle; inside folded
+memory, 50 rows around it unfold. "Byte", "Halfword" and "Word" set the row
+width to 1, 2 or 4 bytes. "Labels" shows the Label column, and "Follow sp"
+scrolls to `sp` at every stop.
+
+The button "Classic view" at the top switches to the old layout, "New view"
+switches back. The button changes only the open view; the setting
+`riscv-venus.memoryView.layout` (`new` or `classic`) picks the layout when the
+view opens.
+
+### Edit memory
+
+While the program is paused, double-click a Value or Bytes cell to edit the
+memory of that row; Enter writes, Esc or clicking elsewhere cancels. A Value
+takes a decimal number (`65`, or `-1` as two's complement), hex (`0x41`) or a
+character in single quotes (`'A'`), and must fit the row width. Bytes takes
+exactly as many hex bytes as the row has, in memory order, with or without
+spaces (`48 69 21 0A` or `4869210A`). A character in quotes is written as its
+code point, which must fit the row width (up to 0xFF at Byte width). The text
+segment is read-only, and so are addresses from 0x80000000 up. The debugger's
+"View Binary Data" on a register works too.
+
+![Edit Memory](docs/memoryedit.png "Edit Memory")
+
+## Registers
 
 You can change the registers by clicking on their value, update the value and
 press enter.
 
 ![Register Changing](docs/registerchange.gif "Register Changing")
 
-To change to format of the registers, click on "Venus Options" or press `CTRL+P`
-and enter "Venus: Set Variable Format".
+To change the format of the registers (Hex, Dec, UDec, Bin, ASCII), click the
+format in the status bar while debugging, right-click a register and pick
+"Venus: Register Format", click on "Venus Options", or press `CTRL+P` and enter
+"Venus: Set Variable Format". Changing the format does not pause the program.
+When you edit a register, the value is read in the current format: in Hex,
+`41` means 0x41. `0x...` works in every format.
 
-![Register Format](docs/registerformat.gif "Register Format")
+![Register Format](docs/registerformat.png "Register Format")
 
 ## LED Matrix
 

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Memory</title>
+	<link href="${styleSrc}" rel="stylesheet" type="text/css">
+</head>
+<body>
+	<div class="controls">
+		<input id="address" type="text" spellcheck="false" aria-label="Address" aria-describedby="error"
+			placeholder="0x10000000, sp, msg+4" title="Hex, decimal, register or label, optionally + or - a number. Enter jumps.">
+		<div class="segmented" role="group" aria-label="Row width">
+			<button type="button" data-width="1" title="1 byte per row">Byte</button><button type="button" data-width="2" title="2 bytes per row">Halfword</button><button type="button" data-width="4" title="4 bytes per row">Word</button>
+		</div>
+		<button id="labels" class="toggle" type="button" aria-pressed="false" title="Show the Label column">Labels</button>
+		<button id="followSp" class="toggle" type="button" aria-pressed="false" title="Scroll to sp at every stop">Follow sp</button>
+		<button id="layout" type="button">Classic view</button>
+	</div>
+	<div id="error" class="error" aria-live="polite"></div>
+	<div id="table-wrap">
+		<table>
+			<thead></thead>
+			<tbody></tbody>
+		</table>
+		<p id="empty" hidden>No program loaded. Start a debug session to see the memory.</p>
+	</div>
+	<script src="${scriptSrc}"></script>
+</body>
+</html>

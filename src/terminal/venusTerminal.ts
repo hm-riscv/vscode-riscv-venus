@@ -169,6 +169,10 @@ export class venusTerminal {
 		}
 	}
 
+	public static exists(): boolean {
+		return venusTerminal.terminal != null;
+	}
+
 	/** Close the terminal */
 	public static dispose() {
 		venusTerminal.isOpen = false

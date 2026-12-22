@@ -11,8 +11,8 @@ class SevenSegBoard {
 
 		this.button_0 = document.getElementById('button_0');
 		this.button_1 = document.getElementById('button_1');
-		this.button_0.setAttribute('onclick',"vscode.postMessage({command: 'button_pressed', which: 0})");
-		this.button_1.setAttribute('onclick',"vscode.postMessage({command: 'button_pressed', which: 1})");
+		this.button_0.addEventListener('click', () => vscode.postMessage({command: 'button_pressed', which: 0}));
+		this.button_1.addEventListener('click', () => vscode.postMessage({command: 'button_pressed', which: 1}));
 
 		this.segment = Array(2);
 		this.segment[0] = Array(8);
